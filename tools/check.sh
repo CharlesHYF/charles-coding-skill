@@ -162,7 +162,7 @@ list_changed_files() {
 	} | sort -u
 }
 
-# 列出待检查文件：按模式选择范围，再剔除 .checkignore 命中的路径
+# 列出待检查文件：按模式选择范围，剔除二进制文件与 .checkignore 命中的路径
 list_files() {
 	local raw
 
@@ -171,6 +171,9 @@ list_files() {
 	else
 		raw=$(list_all_files)
 	fi
+
+	# 二进制文件没有可检查的文本，逐行扫描大批截图会让检查耗时数十分钟
+	raw=$(printf '%s\n' "${raw}" | grep -Ev "${BINARY_EXT_REGEX}" || true)
 
 	local patterns
 	patterns=$(ignored_patterns)
