@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check.sh 回归测试
 # 创建日期：2026-08-31
-# 修改日期：2026-12-01
+# 修改日期：2026-12-02
 
 set -uo pipefail
 
@@ -1604,6 +1604,29 @@ else
 fi
 
 rm -rf "${RUST_BAD_DIR}"
+
+# ============================================================
+# 场景：二进制文件不参与逐行检查（含非法 UTF-8 字节与像注释的文本）
+# ============================================================
+echo "=== 场景：二进制文件跳过逐行检查 ==="
+BINARY_DIR="$(mktemp -d)"
+make_skeleton "${BINARY_DIR}"
+
+# 文件内容里混入一条以逗号结尾的行注释，若被当成文本扫描会触发检查六的句子折断告警
+printf '\x89PNG\r\n\x1a\n\xff\xfe\n// 这是一条被截断的注释，\n\xc3\x28\n' > "${BINARY_DIR}/screenshot.png"
+printf '%%PDF-1.7\n// 文档里的伪注释，\n\xff\xfe\n' > "${BINARY_DIR}/manual.pdf"
+run_check "${BINARY_DIR}"
+expect_not_contains "${CHECK_OUTPUT}" "screenshot.png" "二进制:PNG 不参与逐行检查"
+expect_not_contains "${CHECK_OUTPUT}" "manual.pdf" "二进制:PDF 不参与逐行检查"
+expect_not_contains "${CHECK_OUTPUT}" "Malformed UTF-8" "二进制:不再读取非法 UTF-8 字节"
+
+if [ "${CHECK_EXIT}" -eq 0 ]; then
+	pass "二进制场景退出码 0"
+else
+	fail "二进制场景退出码应为 0，实际 ${CHECK_EXIT}"
+fi
+
+rm -rf "${BINARY_DIR}"
 
 # ============================================================
 # 汇总
