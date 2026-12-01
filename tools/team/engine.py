@@ -44,6 +44,9 @@ DENIED_TOOLS = [
     "Bash(rm -rf:*)", "Bash(sudo:*)", "Bash(curl:*)", "Bash(wget:*)", "Agent", "WebFetch", "WebSearch",
 ]
 
+# 会话显示名中的角色名，用户在会话列表里看到的是"角色 任务 子任务"而不是会话编号
+ROLE_NAMES: dict[str, str] = {"captain": "组长", "coder": "组员", "verifier": "验证者", "reviewer": "审查者"}
+
 DEFAULT_CONFIG: dict[str, Any] = {
     "base_branch": "main",
     "remote": "origin",
@@ -323,7 +326,7 @@ class Run:
         effort = self.models[role]["effort"]
         timeout = timeout_override or self.config["timeouts_s"][role]
         cmd = list(self.config["agent_command"]) + [
-            "-p", prompt, "--model", model, "--output-format", "json", "--no-session-persistence",
+            "-p", prompt, "--name", self.session_name(role, key), "--model", model, "--output-format", "json", "--no-session-persistence",
             "--permission-mode", "dontAsk", "--allowedTools", *AGENT_TOOLS, "--disallowedTools", *DENIED_TOOLS,
         ]
         if effort:
@@ -359,6 +362,30 @@ class Run:
         self.record_metrics(role, result)
         self.event("agent_end", role=role, key=key, status=result["status"], cost=result.get("cost_usd", 0), secs=result["duration_s"])
         return result
+
+    def session_name(self, role: str, key: str) -> str:
+        """
+        会话显示名，格式为"项目名-任务-子任务"，例如"shop-lite-购物车与结算-T2组员编码第1次"
+        """
+        role_name = ROLE_NAMES.get(role, role)
+        patterns = (
+            (r"^plan-(\d+)$", "{role}计划第{0}次"),
+            (r"^(.+)-code-(\d+)$", "{0}{role}编码第{1}次"),
+            (r"^(.+)-verify-(\d+)-\w+$", "{0}{role}第{1}次"),
+            (r"^integration-review-(\d+)-a\d+$", "{role}整体review第{0}轮"),
+            (r"^pr-review-(\d+)-a\d+$", "{role}PR审查第{0}次"),
+            (r"^triage-(.+)$", "{role}分析失败{0}"),
+            (r"^ship-verify-a\d+$", "{role}直接做验证"),
+        )
+        subtask = f"{role_name}{key}"
+        for pattern, template in patterns:
+            match = re.match(pattern, key)
+            if match:
+                subtask = template.format(*match.groups(), role=role_name)
+                break
+        project = self.config.get("program_name") or self.repo.name
+        task = re.sub(r"\s+", "", str(self.config.get("title") or self.task_id))[:20]
+        return f"{project}-{task}-{subtask}"[:100]
 
     @staticmethod
     def parse_agent_output(raw: str, result: dict[str, Any]) -> None:
@@ -506,6 +533,10 @@ class Run:
         self.set_run_state("PLANNING")
         limit = self.config["retries"]["plan_invalid"]
         feedback = ""
+        # 组长在远端最新 main 的独立检出里拆计划：本地 main 可能落后，前置任务刚合并的代码不在上面
+        support.git(self.repo, "fetch", self.config["remote"])
+        plan_wt = self.wt_root / "_plan"
+        self.add_worktree(plan_wt, f"{self.config['remote']}/{self.config['base_branch']}", detach=True)
         for attempt in range(1, limit + 2):
             if self.stop_requested():
                 return False
@@ -513,12 +544,15 @@ class Run:
                 "captain-plan.md", task=self.task_text(), plan_doc=self.config["plan_doc"] or "（无独立方案文档，以任务说明为准）",
                 min_tasks=self.config["min_tasks"], max_tasks=self.config["max_tasks"],
             ) + feedback
-            result = self.run_agent("captain", f"plan-{attempt}", prompt, self.repo, PLAN_SCHEMA)
+            result = self.run_agent("captain", f"plan-{attempt}", prompt, plan_wt, PLAN_SCHEMA)
             proposed = result.get("structured") if result["ok"] else None
             problems = self.validate_plan(proposed) if proposed else [f"组长未返回有效计划：{result['status']}"]
             if not problems:
+                self.remove_worktree(plan_wt)
                 self.install_plan(proposed)
                 return True
+            if attempt == limit + 1:
+                self.remove_worktree(plan_wt)
             feedback = "\n\n上一次计划被拒绝，原因：\n- " + "\n- ".join(problems)
             self.event("plan_invalid", attempt=attempt, problems=problems)
         self.block("计划阶段", f"组长连续 {limit + 1} 次给出无效计划", feedback)
@@ -1142,6 +1176,7 @@ class Run:
         if outcome["status"] != "ok":
             self.block("集成分支整体 review", f"组长 review 失败：{outcome['status']}", json.dumps(outcome.get("mismatches", []), ensure_ascii=False))
             return "blocked"
+        self.inject_review_finding(outcome)
         self.state["integration_review"] = outcome["report"]
         if outcome["verdict"] == "pass":
             return "ok"
@@ -1150,6 +1185,21 @@ class Run:
             return "blocked"
         self.state["review_rounds"] = rounds + 1
         return self.route_failure(f"R{rounds + 1}", "整体 review 发现的问题", outcome["blocking"])
+
+    def inject_review_finding(self, outcome: dict[str, Any]) -> None:
+        """
+        故障注入（演练用）：在第一次整体 review 的结论里追加一条 blocking 问题，用来演练组长分析失败的路径
+        """
+        done = self.state.setdefault("faults_done", [])
+        for fault in self.config["faults"].get("_integration_review", []):
+            if not fault.startswith("extra_finding_once|") or fault in done:
+                continue
+            finding = {"severity": "blocking", "file": "tests/", "description": fault.split("|", 1)[1], "evidence": "整体 review（演练注入）"}
+            outcome["blocking"].append(finding)
+            outcome["report"]["findings"].append(finding)
+            outcome["verdict"] = "fail"
+            done.append(fault)
+            self.event("fault_injected", subtask="_integration_review", fault="extra_finding_once")
 
     def route_failure(self, prefix: str, title: str, findings: list[dict[str, Any]], sync_ref: str = "") -> str:
         """

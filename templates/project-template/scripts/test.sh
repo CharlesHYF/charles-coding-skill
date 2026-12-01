@@ -58,8 +58,8 @@ run_app_tests() {
 # 单应用仓库:根目录即应用
 run_app_tests "."
 
-# 多应用仓库:apps/ 下每个应用按自己的构建文件再检测一遍
-for app_dir in apps/*/; do
+# 多应用仓库:apps/ 下每个应用、packages/ 下每个共享库按自己的构建文件再检测一遍
+for app_dir in apps/*/ packages/*/; do
 
 	if [ ! -d "${app_dir}" ]; then
 		continue
@@ -84,7 +84,7 @@ if [ "${RAN}" -eq 0 ]; then
 	if [ "${ALLOW_NO_TESTS:-0}" = "1" ]; then
 		echo "[WARN] 未执行任何测试,但 ALLOW_NO_TESTS=1 已显式放行。"
 	else
-		echo "[NG] 未执行任何测试(根目录与 apps/*/ 下均未找到 pom.xml/build.gradle(.kts)/go.mod/Cargo.toml/pyproject.toml/package.json)。原型或脚本项目请用 ALLOW_NO_TESTS=1 make check 显式放行。"
+		echo "[NG] 未执行任何测试(根目录、apps/*/ 与 packages/*/ 下均未找到 pom.xml/build.gradle(.kts)/go.mod/Cargo.toml/pyproject.toml/package.json)。原型或脚本项目请用 ALLOW_NO_TESTS=1 make check 显式放行。"
 		exit 1
 	fi
 fi

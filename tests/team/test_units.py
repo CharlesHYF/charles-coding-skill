@@ -110,6 +110,26 @@ class ModelConfigTest(unittest.TestCase):
         self.assertIn("verifier", problems[0])
 
 
+class SessionNameTest(unittest.TestCase):
+    """
+    无头 Agent 的会话显示名：角色、任务与做的事
+    """
+
+    def test_readable_names(self) -> None:
+        run_obj = engine.Run(pathlib.Path("/tmp/shop-repo"), "cart")
+        run_obj.config = {"program_name": "shop-lite", "title": "购物车与结算"}
+        self.assertEqual(run_obj.session_name("captain", "plan-1"), "shop-lite-购物车与结算-组长计划第1次")
+        self.assertEqual(run_obj.session_name("coder", "T2-code-1"), "shop-lite-购物车与结算-T2组员编码第1次")
+        self.assertEqual(run_obj.session_name("verifier", "T2-verify-1-ab12cd34"), "shop-lite-购物车与结算-T2验证者第1次")
+        self.assertEqual(run_obj.session_name("reviewer", "pr-review-1-a1"), "shop-lite-购物车与结算-审查者PR审查第1次")
+        self.assertEqual(run_obj.session_name("captain", "triage-C1"), "shop-lite-购物车与结算-组长分析失败C1")
+
+    def test_project_defaults_to_repo_name(self) -> None:
+        run_obj = engine.Run(pathlib.Path("/tmp/shop-repo"), "fix-typo")
+        run_obj.config = {}
+        self.assertEqual(run_obj.session_name("verifier", "ship-verify-a1"), "shop-repo-fix-typo-验证者直接做验证")
+
+
 class RulesInjectionTest(unittest.TestCase):
     """
     规范原文内联：红线、语言规范、playbook 与提示词模板

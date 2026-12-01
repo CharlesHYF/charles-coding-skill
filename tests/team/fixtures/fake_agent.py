@@ -152,6 +152,11 @@ def main() -> int:
     if "负责分析下面的失败" in prompt:
         emit({"tasks": [{"title": "修复 review 问题", "files": ["*"], "spec": "按失败详情修复", "acceptance": ["复现测试通过"]}], "decisions": [{"question": "根因", "choice": "实现缺陷", "reason": "探测测试失败"}]})
     elif "你是组长（captain），负责把一个任务拆给组员" in prompt:
+        seen: list[str] = []
+        if pathlib.Path("pkg").is_dir():
+            for name in sorted(os.listdir("pkg")):
+                seen.append(name)
+        (pathlib.Path(os.environ["FAKE_STATE_DIR"]) / "captain-saw.txt").write_text("\n".join(seen), encoding="utf-8")
         emit(json.loads(pathlib.Path(os.environ["FAKE_PLAN"]).read_text(encoding="utf-8")))
     elif "你是组员（coder）" in prompt:
         act_coder(prompt)

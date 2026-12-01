@@ -231,6 +231,30 @@ def cmd_program(args: argparse.Namespace) -> int:
     return runner.run()
 
 
+def cmd_reset(args: argparse.Namespace) -> int:
+    """
+    重置一次运行：计划与仓库现状冲突时，清除运行状态、worktree 与本地和远端的分支，之后可以重新 run 或让 program 重新调度
+    """
+    repo = pathlib.Path(args.repo).resolve()
+    run_dir = runs_root(repo) / args.task
+    state_path = run_dir / "state.json"
+    if state_path.exists() and json.loads(state_path.read_text(encoding="utf-8")).get("run_state") == "DONE":
+        sys.stderr.write(f"[NG] 运行 {args.task} 已合并 main，不能重置；需要撤回请用 revert\n")
+        return engine.EXIT_CONFIG
+    cmd_clean(args)
+    prefix = f"agents/feature/{args.task}"
+    branches = support.git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/agents/feature/", check=False).split()
+    removed: list[str] = []
+    for branch in branches:
+        if branch == prefix or branch.startswith(prefix + "-"):
+            support.run_cmd(["git", "branch", "-D", branch], repo)
+            support.run_cmd(["git", "push", "origin", "--delete", branch], repo)
+            removed.append(branch)
+    shutil.rmtree(run_dir, ignore_errors=True)
+    sys.stdout.write(f"[OK] 已重置 {args.task}，删除分支：{', '.join(removed) or '无'}\n")
+    return engine.EXIT_DONE
+
+
 def cmd_clean(args: argparse.Namespace) -> int:
     """
     清理已结束运行的 worktree，保留运行目录中的日志与报告
@@ -285,7 +309,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_cmd.add_argument("--preset-plan", default="")
     run_cmd.add_argument("--stop-after", default="", choices=["", "tasks"])
     sub.choices["ship"].add_argument("--branch", required=True)
-    for name in ("resume", "abort", "clean"):
+    for name in ("resume", "abort", "clean", "reset"):
         command = sub.add_parser(name)
         command.add_argument("--repo", required=True)
         command.add_argument("--task", required=True)
@@ -320,7 +344,7 @@ def main() -> int:
         return engine.EXIT_CONFIG
     handlers = {
         "run": cmd_run, "resume": cmd_resume, "status": cmd_status, "watch": cmd_watch, "stop": cmd_stop,
-        "abort": cmd_abort, "ship": cmd_ship, "revert": cmd_revert, "clean": cmd_clean, "program": cmd_program,
+        "abort": cmd_abort, "ship": cmd_ship, "revert": cmd_revert, "clean": cmd_clean, "program": cmd_program, "reset": cmd_reset,
     }
     return handlers[args.cmd](args)
 

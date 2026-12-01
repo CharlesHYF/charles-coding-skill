@@ -226,6 +226,7 @@ expect_in_file "${CHECK_SH}" "test_cases/<应用名>/<测试类型>/x.md" "check
 expect_in_file "${CHECK_SH}" "测试集中放所在应用的 tests/" "check.sh 检查十一提示所在应用的 tests/"
 expect_in_file "${PROCESS}" "测试代码集中放所在应用的 \`tests/\`" "process.md 测试位置与检查十一同源"
 expect_in_file "templates/project-template/scripts/test.sh" "apps/*/" "脚手架 test.sh 遍历 apps/*/"
+expect_in_file "templates/project-template/scripts/test.sh" "packages/*/" "脚手架 test.sh 遍历共享库 packages/*/"
 expect_in_file "templates/project-template/scripts/dev.sh" "apps/*/" "脚手架 dev.sh 遍历 apps/*/"
 
 # 写死的 backend/frontend 目录不得回到入口、角色、playbook、规范分册、模板与校验器

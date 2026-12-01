@@ -200,12 +200,27 @@ class Program:
                 cmd.append("--single")
             if self.plan.get("ci_command"):
                 cmd += ["--ci-command", self.plan["ci_command"]]
-            if self.plan.get("config"):
-                cmd += ["--config", str(pathlib.Path(self.plan["config"]).resolve())]
+            config_path = self.task_config(task)
+            if config_path:
+                cmd += ["--config", config_path]
         self.procs[task["id"]] = subprocess.Popen(cmd, cwd=self.repo, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         self.state["tasks"][task["id"]]["status"] = "running"
         self.save()
         self.emit(f"开始任务 {task['id']}：{task.get('title', '')}（{'单组员' if task.get('mode') == 'single' else '设组长'}）")
+
+    def task_config(self, task: dict[str, Any]) -> str:
+        """
+        合并项目名、项目级配置文件与任务自己的 config，写成该任务的配置文件
+        """
+        merged: dict[str, Any] = {"program_name": self.name}
+        if self.plan.get("config"):
+            merged.update(json.loads(pathlib.Path(self.plan["config"]).read_text(encoding="utf-8")))
+        for key, value in task.get("config", {}).items():
+            merged[key] = value
+        path = self.dir / "configs" / f"{task['id']}.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
+        return str(path)
 
     def relay(self, task_id: str) -> None:
         """
