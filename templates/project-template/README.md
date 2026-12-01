@@ -38,10 +38,10 @@ git clone ...
 docker-compose up -d
 
 # 3. 安装依赖
-# 前端
-cd frontend && pnpm install
-# 后端
-cd backend && mvn install / go mod tidy / uv sync
+# 单应用仓库：在根目录执行
+mvn install / go mod tidy / uv sync / cargo build / pnpm install
+# 多应用仓库：进入各应用目录执行
+cd apps/<应用名> && mvn install / go mod tidy / uv sync / cargo build / pnpm install
 
 # 4. 启动开发服务器
 # ...
@@ -49,7 +49,7 @@ cd backend && mvn install / go mod tidy / uv sync
 
 ## 项目结构
 
-<!-- 简要列出主要目录和文件，保持与最新代码同步 -->
+<!-- 简要列出主要目录和文件，保持与最新代码同步。单应用仓库根目录即应用，按语言生态标准布局；多应用仓库的应用放 apps/<应用名>/，共享库放 packages/<库名>/ -->
 
 ## 常用命令
 

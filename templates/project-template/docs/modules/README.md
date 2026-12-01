@@ -5,14 +5,23 @@
 -->
 # docs/modules/ 目录说明
 
-> 按**系统模块（backend / frontend / daemon）**划分子目录，每个功能模块一个 `.md`。
+> 每个功能模块一个 `.md`。单应用仓库直接放在本目录下；多应用仓库按应用名分子目录，应用名与 `apps/<应用名>/` 一致。
 
+单应用仓库：
 ```
 docs/modules/
 ├── README.md          # 本说明文件
-├── backend/           # 后端模块文档（auth.md、order.md、user.md 等）
-├── frontend/          # 前端模块文档（login.md、dashboard.md 等）
-└── daemon/            # 守护进程模块文档（scheduler.md 等）
+├── auth.md            # 模块文档（auth.md、order.md、user.md 等）
+└── order.md
+```
+
+多应用仓库：
+```
+docs/modules/
+├── README.md          # 本说明文件
+├── order-api/         # apps/order-api 的模块文档（auth.md、order.md 等）
+├── admin-web/         # apps/admin-web 的模块文档（login.md、dashboard.md 等）
+└── sync-worker/       # apps/sync-worker 的模块文档（scheduler.md 等）
 ```
 
 ## 要求

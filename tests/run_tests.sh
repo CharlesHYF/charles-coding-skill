@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check.sh 回归测试
 # 创建日期：2026-08-31
-# 修改日期：2026-10-28
+# 修改日期：2026-12-01
 
 set -uo pipefail
 
@@ -57,18 +57,18 @@ expect_not_contains() {
 	fi
 }
 
-# 搭建一个满足"必需文件/目录"检查的最小项目骨架
+# 搭建一个满足"必需文件/目录"检查的最小单应用项目骨架
 make_skeleton() {
 	local dir="$1"
 
-	mkdir -p "${dir}/docs/modules/backend" "${dir}/test_cases/backend/unit" "${dir}/test_cases/stress"
+	mkdir -p "${dir}/docs/modules" "${dir}/test_cases/unit" "${dir}/test_cases/stress"
 	echo "# AGENTS" > "${dir}/AGENTS.md"
 	echo "# README" > "${dir}/README.md"
 	echo ".DS_Store" > "${dir}/.gitignore"
 	echo "root = true" > "${dir}/.editorconfig"
 	echo "* text eol=lf" > "${dir}/.gitattributes"
-	echo "# demo 模块" > "${dir}/docs/modules/backend/demo.md"
-	echo "# demo 用例" > "${dir}/test_cases/backend/unit/demo.md"
+	echo "# demo 模块" > "${dir}/docs/modules/demo.md"
+	echo "# demo 用例" > "${dir}/test_cases/unit/demo.md"
 	echo '# 压测报告' > "${dir}/test_cases/stress/report.md"
 	printf '/**\n * 接口压力测试脚本\n * 创建日期：2026-09-21\n * 修改日期：2026-09-21\n */\nexport default function () {}\n' > "${dir}/test_cases/stress/load-test.js"
 }
@@ -673,12 +673,12 @@ echo "=== 场景三：必需文件与目录结构 ==="
 MISS_DIR="$(mktemp -d)"
 make_skeleton "${MISS_DIR}"
 rm "${MISS_DIR}/AGENTS.md"
-echo "# 一级模块文档" > "${MISS_DIR}/docs/modules/flat.md"
 
 run_check "${MISS_DIR}"
 
 expect_contains "${CHECK_OUTPUT}" "缺少必需文件：AGENTS.md" "检查三:缺 AGENTS.md"
-expect_contains "${CHECK_OUTPUT}" "docs/modules/ 下有一级模块文档" "检查三:模块文档层级"
+expect_not_contains "${CHECK_OUTPUT}" "docs/modules/ 下有一级模块文档" "检查三:单应用仓库的一级模块文档放行"
+expect_not_contains "${CHECK_OUTPUT}" "test_cases/ 下有浅层用例文档" "检查三:单应用仓库的 test_cases/<测试类型>/ 放行"
 
 if [ "${CHECK_EXIT}" -ne 0 ]; then
 	pass "缺失场景退出码非 0"
@@ -686,7 +686,50 @@ else
 	fail "缺失场景退出码应非 0，实际 0"
 fi
 
+# 单应用仓库:用例直接躺在 test_cases/ 根仍算浅层
+echo "# 浅层用例" > "${MISS_DIR}/test_cases/flat.md"
+run_check "${MISS_DIR}"
+expect_contains "${CHECK_OUTPUT}" "test_cases/ 下有浅层用例文档(须放进 test_cases/<测试类型>/x.md)" "检查三:单应用仓库 test_cases/ 根的用例被拦"
+
 rm -rf "${MISS_DIR}"
+
+# 多应用仓库:有 apps/ 时文档与用例必须多一层应用名目录
+MULTI_DIR="$(mktemp -d)"
+make_skeleton "${MULTI_DIR}"
+mkdir -p "${MULTI_DIR}/apps/order-api"
+
+run_check "${MULTI_DIR}"
+expect_contains "${CHECK_OUTPUT}" "docs/modules/ 下有一级模块文档(多应用仓库须放进应用子目录 docs/modules/<应用名>/<模块>.md)" "检查三:多应用仓库的一级模块文档被拦"
+expect_contains "${CHECK_OUTPUT}" "test_cases/ 下有浅层用例文档(须放进 test_cases/<应用名>/<测试类型>/x.md)" "检查三:多应用仓库缺应用名目录的用例被拦"
+
+mkdir -p "${MULTI_DIR}/docs/modules/order-api" "${MULTI_DIR}/test_cases/order-api/unit"
+mv "${MULTI_DIR}/docs/modules/demo.md" "${MULTI_DIR}/docs/modules/order-api/demo.md"
+mv "${MULTI_DIR}/test_cases/unit/demo.md" "${MULTI_DIR}/test_cases/order-api/unit/demo.md"
+run_check "${MULTI_DIR}"
+
+if [ "${CHECK_EXIT}" -eq 0 ]; then
+	pass "检查三:多应用仓库按应用名分组后放行"
+else
+	fail "检查三:多应用仓库按应用名分组后仍被拦(退出码 ${CHECK_EXIT})"
+fi
+
+rm -rf "${MULTI_DIR}"
+
+# 已有项目保留原分组目录(无 apps/,用例三级)按单应用规则放行
+LEGACY_LAYOUT_DIR="$(mktemp -d)"
+make_skeleton "${LEGACY_LAYOUT_DIR}"
+mkdir -p "${LEGACY_LAYOUT_DIR}/docs/modules/server" "${LEGACY_LAYOUT_DIR}/test_cases/server/unit"
+mv "${LEGACY_LAYOUT_DIR}/docs/modules/demo.md" "${LEGACY_LAYOUT_DIR}/docs/modules/server/demo.md"
+mv "${LEGACY_LAYOUT_DIR}/test_cases/unit/demo.md" "${LEGACY_LAYOUT_DIR}/test_cases/server/unit/demo.md"
+run_check "${LEGACY_LAYOUT_DIR}"
+
+if [ "${CHECK_EXIT}" -eq 0 ]; then
+	pass "检查三:已有项目的原分组目录放行"
+else
+	fail "检查三:已有项目的原分组目录被拦(退出码 ${CHECK_EXIT})"
+fi
+
+rm -rf "${LEGACY_LAYOUT_DIR}"
 
 
 # ============================================================
@@ -1002,7 +1045,7 @@ EOF
 
 run_check "${DELIVERY_DIR}"
 expect_contains "${CHECK_OUTPUT}" "LoginPage.vue 文件头描述用 -- 追加了功能说明" "检查二:描述行 -- 追加说明被拦"
-expect_contains "${CHECK_OUTPUT}" "format.test.ts 测试代码散落在源码目录" "检查十一:散落的测试文件被拦"
+expect_contains "${CHECK_OUTPUT}" "format.test.ts 测试代码散落在源码目录(测试集中放所在应用的 tests/)" "检查十一:散落的测试文件被拦"
 expect_not_contains "${CHECK_OUTPUT}" "parse.test.ts 测试代码散落" "检查十一:集中在 tests/ 的测试放行"
 
 # 压测脚本存在时要求非空报告
@@ -1038,6 +1081,37 @@ else
 fi
 
 rm -rf "${STRESS_EXEMPT_DIR}"
+
+# 压测检查以 test_cases/ 是否存在为触发条件,不再依赖 backend/frontend 用例目录
+STRESS_TRIGGER_DIR="$(mktemp -d)"
+make_skeleton "${STRESS_TRIGGER_DIR}"
+rm -rf "${STRESS_TRIGGER_DIR}/test_cases/stress"
+run_check "${STRESS_TRIGGER_DIR}"
+expect_not_contains "${CHECK_OUTPUT}" "跳过压测检查" "检查十二:无 backend/frontend 但有 test_cases/ 时不跳过"
+expect_contains "${CHECK_OUTPUT}" "缺少压测目录" "检查十二:无 backend/frontend 时缺压测目录仍被拦"
+
+mkdir -p "${STRESS_TRIGGER_DIR}/test_cases/stress"
+printf '# 压测说明\n压测：不适用\n理由：命令行工具,不对外提供接口。\n' > "${STRESS_TRIGGER_DIR}/test_cases/stress/README.md"
+run_check "${STRESS_TRIGGER_DIR}"
+
+if [ "${CHECK_EXIT}" -eq 0 ]; then
+	pass "检查十二:无 backend/frontend 时声明压测不适用后放行"
+else
+	fail "检查十二:无 backend/frontend 时声明压测不适用后仍被拦(退出码 ${CHECK_EXIT})"
+fi
+
+# 多应用仓库的测试散落同样被拦,集中在应用的 tests/ 下放行
+mkdir -p "${STRESS_TRIGGER_DIR}/apps/admin-web/src" "${STRESS_TRIGGER_DIR}/apps/admin-web/tests"
+mkdir -p "${STRESS_TRIGGER_DIR}/docs/modules/admin-web" "${STRESS_TRIGGER_DIR}/test_cases/admin-web/unit"
+mv "${STRESS_TRIGGER_DIR}/docs/modules/demo.md" "${STRESS_TRIGGER_DIR}/docs/modules/admin-web/demo.md"
+mv "${STRESS_TRIGGER_DIR}/test_cases/unit/demo.md" "${STRESS_TRIGGER_DIR}/test_cases/admin-web/unit/demo.md"
+printf '/**\n * 按钮组件测试\n * 创建日期：2026-12-01\n * 修改日期：2026-12-01\n */\nexport const noop = 1;\n' > "${STRESS_TRIGGER_DIR}/apps/admin-web/src/button.test.ts"
+printf '/**\n * 表单组件测试\n * 创建日期：2026-12-01\n * 修改日期：2026-12-01\n */\nexport const noop = 1;\n' > "${STRESS_TRIGGER_DIR}/apps/admin-web/tests/form.test.ts"
+run_check "${STRESS_TRIGGER_DIR}"
+expect_contains "${CHECK_OUTPUT}" "apps/admin-web/src/button.test.ts 测试代码散落在源码目录(测试集中放所在应用的 tests/)" "检查十一:多应用仓库散落的测试被拦"
+expect_not_contains "${CHECK_OUTPUT}" "form.test.ts 测试代码散落" "检查十一:集中在 apps/<应用名>/tests/ 的测试放行"
+
+rm -rf "${STRESS_TRIGGER_DIR}"
 
 # ============================================================
 # 场景十：集合写法与 Python 类型注解
@@ -1326,6 +1400,201 @@ else
 fi
 
 rm -rf "${LOOP_DIR}"
+
+# ============================================================
+# 场景十一：Rust 支持(文件头、命名、注释、集合写法、测试位置与 unwrap)
+# ============================================================
+echo "=== 场景十一：Rust 支持 ==="
+RUST_GOOD_DIR="$(mktemp -d)"
+make_skeleton "${RUST_GOOD_DIR}"
+mkdir -p "${RUST_GOOD_DIR}/src" "${RUST_GOOD_DIR}/tests"
+
+# 合规：// 三行文件头空一行、/// 文档注释、显式 for 循环、.expect 写明原因、SAFETY 注释、行级豁免
+cat > "${RUST_GOOD_DIR}/src/lib.rs" <<'EOF'
+// 订单金额汇总
+// 创建日期：2026-12-01
+// 修改日期：2026-12-01
+
+use std::fs;
+
+/// 单次批量处理的最大订单数
+pub const MAX_BATCH_SIZE: usize = 500;
+
+/// 汇总已支付订单的金额，示例：`let total = sum_paid(&orders).unwrap();`
+pub fn sum_paid(orders: &[Order]) -> Result<u64, OrderError> {
+    let mut total: u64 = 0;
+
+    if orders.is_empty() || orders.len() > MAX_BATCH_SIZE {
+        return Err(OrderError::InvalidBatch);
+    }
+
+    for order in orders.iter() {
+        if !order.paid {
+            continue;
+        }
+
+        total += order.amount;
+    }
+
+    Ok(total)
+}
+
+/// 读取订单文件，读取失败时转换为业务错误
+pub fn read_orders(path: &str) -> Result<String, OrderError> {
+    let content = fs::read_to_string(path).map_err(OrderError::Io)?;
+
+    Ok(content)
+}
+
+/// 取第一个订单的金额
+pub fn first_amount(orders: &[Order]) -> u64 {
+    let pattern = Regex::new("^[0-9]+$").expect("正则字面量在编译期已确定，不会解析失败");
+    let first = orders.get(0);
+
+    // SAFETY: 调用方保证 orders 非空，下标 0 必定在范围内
+    let order = unsafe { orders.get_unchecked(0) };
+
+    // 以下写法仅用于演示豁免 .map(
+    let legacy = parse_legacy(order).unwrap(); // check-ignore
+
+    order.amount
+}
+EOF
+
+# 合规：测试集中在 tests/，测试代码里可以 unwrap
+cat > "${RUST_GOOD_DIR}/tests/order_test.rs" <<'EOF'
+// 订单金额汇总的集成测试
+// 创建日期：2026-12-01
+// 修改日期：2026-12-01
+
+use demo::sum_paid;
+
+#[cfg(test)]
+#[test]
+fn sum_paid_skips_unpaid_orders() {
+    let total = sum_paid(&build_orders()).unwrap();
+
+    assert_eq!(total, 300);
+}
+EOF
+
+run_check "${RUST_GOOD_DIR}"
+expect_not_contains "${CHECK_OUTPUT}" "[FAIL]" "Rust 合规项目无任何 FAIL(文件头/命名/注释/集合/测试位置/unwrap 均放行)"
+
+if [ "${CHECK_EXIT}" -eq 0 ]; then
+	pass "Rust 合规项目退出码 0"
+else
+	fail "Rust 合规项目退出码应为 0，实际 ${CHECK_EXIT}"
+fi
+
+rm -rf "${RUST_GOOD_DIR}"
+
+RUST_BAD_DIR="$(mktemp -d)"
+make_skeleton "${RUST_BAD_DIR}"
+mkdir -p "${RUST_BAD_DIR}/src"
+
+# 违规：禁用字符(字节转义生成)
+printf '// 含破折号的文件\n// 创建日期：2026-12-01\n// 修改日期：2026-12-01\n\n// 金额 \xe2\x80\x94 单位分\npub const PRICE: u64 = 1;\n' > "${RUST_BAD_DIR}/src/bad_dash.rs"
+
+# 违规：缺文件头
+cat > "${RUST_BAD_DIR}/src/no_header.rs" <<'EOF'
+pub fn get_order() {}
+EOF
+
+# 违规：文件头紧贴后续代码
+cat > "${RUST_BAD_DIR}/src/glued.rs" <<'EOF'
+// 文件头紧贴代码
+// 创建日期：2026-12-01
+// 修改日期：2026-12-01
+use std::fs;
+EOF
+
+# 违规：占位名与口语函数名
+cat > "${RUST_BAD_DIR}/src/bad_name.rs" <<'EOF'
+// 占位命名示例
+// 创建日期：2026-12-01
+// 修改日期：2026-12-01
+
+fn do_it() {
+    let tmp = 1;
+}
+EOF
+
+# 违规：注释黑话
+cat > "${RUST_BAD_DIR}/src/jargon.rs" <<'EOF'
+// 订单入队
+// 创建日期：2026-12-01
+// 修改日期：2026-12-01
+
+// 把订单塞进队列
+pub fn enqueue_order() {}
+EOF
+
+# 违规：/// 文档注释正文超过 3 行
+cat > "${RUST_BAD_DIR}/src/long_doc.rs" <<'EOF'
+// 文档注释超长示例
+// 创建日期：2026-12-01
+// 修改日期：2026-12-01
+
+/// 第一行说明
+/// 第二行说明
+/// 第三行说明
+/// 第四行说明
+pub fn get_order() {}
+EOF
+
+# 违规：迭代器适配器链
+cat > "${RUST_BAD_DIR}/src/chain.rs" <<'EOF'
+// 已支付订单金额汇总
+// 创建日期：2026-12-01
+// 修改日期：2026-12-01
+
+pub fn sum_paid(orders: &[Order]) -> u64 {
+    orders.iter().filter(|order| order.paid).map(|order| order.amount).sum()
+}
+EOF
+
+# 违规：源码里的内联测试模块
+cat > "${RUST_BAD_DIR}/src/inline_test.rs" <<'EOF'
+// 内联测试示例
+// 创建日期：2026-12-01
+// 修改日期：2026-12-01
+
+pub fn get_order() {}
+
+#[cfg(test)]
+mod order_tests {}
+EOF
+
+# 违规：非测试代码 unwrap
+cat > "${RUST_BAD_DIR}/src/unwrap.rs" <<'EOF'
+// 读取配置
+// 创建日期：2026-12-01
+// 修改日期：2026-12-01
+
+pub fn read_config(path: &str) -> String {
+    std::fs::read_to_string(path).unwrap()
+}
+EOF
+
+run_check "${RUST_BAD_DIR}"
+expect_contains "${CHECK_OUTPUT}" "bad_dash.rs 含 Unicode 破折号" "检查一:Rust 禁用字符被拦"
+expect_contains "${CHECK_OUTPUT}" 'no_header.rs 缺少"创建日期："' "检查二:Rust 缺文件头被拦"
+expect_contains "${CHECK_OUTPUT}" "glued.rs 文件头与后续代码之间缺空行" "检查五:Rust 文件头紧贴代码被拦"
+expect_contains "${CHECK_OUTPUT}" "bad_name.rs 存在无意义/口语命名" "检查四:Rust 占位名与口语函数名被拦"
+expect_contains "${CHECK_OUTPUT}" "jargon.rs 注释含隐喻/口语表达" "检查七:Rust 注释黑话被拦"
+expect_contains "${CHECK_OUTPUT}" "long_doc.rs 注释块正文超过" "检查六:Rust 文档注释超长被拦"
+expect_contains "${CHECK_OUTPUT}" "chain.rs 用了流式或集合回调写法" "检查十三:Rust 迭代器适配器链被拦"
+expect_contains "${CHECK_OUTPUT}" "inline_test.rs 源码里写了内联测试模块" "检查十一:Rust 内联测试模块被拦"
+expect_contains "${CHECK_OUTPUT}" "unwrap.rs 非测试代码用了 .unwrap()" "检查十五:Rust 非测试代码 unwrap 被拦"
+
+if [ "${CHECK_EXIT}" -ne 0 ]; then
+	pass "Rust 违规场景退出码非 0"
+else
+	fail "Rust 违规场景退出码应非 0，实际 0"
+fi
+
+rm -rf "${RUST_BAD_DIR}"
 
 # ============================================================
 # 汇总

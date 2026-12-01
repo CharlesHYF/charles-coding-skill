@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 执行仓库常用 Git 和技能同步操作
 # 创建日期：2026-11-05
-# 修改日期：2026-11-05
+# 修改日期：2026-12-01
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,6 +13,12 @@ case "${COMMAND}" in
 		for agent_dir in "${HOME}/.agents" "${HOME}/.claude" "${HOME}/.codex" "${HOME}/.cursor" "${HOME}/.gemini" "${HOME}/.trae" "${HOME}/.rovodev"; do
 			[ -d "${agent_dir}" ] || continue
 			mkdir -p "${agent_dir}/skills"
+			# 清理本仓库以前发布、现已删除的 charles-coding-* skill，其他 skill 不动
+			for installed in "${agent_dir}"/skills/charles-coding-*/; do
+				[ -d "${installed}" ] || continue
+				[ -d "${ROOT}/skills/$(basename "${installed}")" ] && continue
+				rm -rf "${installed%/}"
+			done
 			for skill in "${ROOT}"/skills/*/; do
 				name="$(basename "${skill}")"
 				target="${agent_dir}/skills/${name}"

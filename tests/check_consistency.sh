@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
 # 多处同源规则一致性自检
 # 创建日期：2026-08-31
-# 修改日期：2026-10-28
+# 修改日期：2026-12-01
 
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${REPO_ROOT}" || exit 1
 
-SKILL="skills/charles-coding-standards/SKILL.md"
+SKILL="skills/charles-coding/SKILL.md"
 README="README.md"
 AGENTS="templates/project-template/AGENTS.md"
 MAKEFILE="templates/project-template/Makefile"
 CHECK_SH="tools/check.sh"
 CHECK_SH_TEMPLATE="templates/project-template/scripts/check.sh"
-ARCHITECTURE="skills/charles-coding-standards/rules/architecture.md"
-COLLABORATION="skills/charles-coding-standards/rules/collaboration.md"
-REPORTING="skills/charles-coding-standards/rules/reporting.md"
-TEXT="skills/charles-coding-standards/rules/text.md"
-PROCESS="skills/charles-coding-standards/rules/process.md"
-VUE="skills/charles-coding-standards/stacks/vue.md"
+ARCHITECTURE="skills/charles-coding/standards/rules/architecture.md"
+COLLABORATION="skills/charles-coding/standards/rules/collaboration.md"
+REPORTING="skills/charles-coding/standards/rules/reporting.md"
+TEXT="skills/charles-coding/standards/rules/text.md"
+PROCESS="skills/charles-coding/standards/rules/process.md"
+VUE="skills/charles-coding/standards/stacks/vue.md"
 
 REPORTING_STATUS_WORDS=("已完成" "部分完成" "未开始" "进行中" "已验证" "未验证" "失败" "跳过" "阻塞" "未确认")
 REPORTING_WORKFLOWS=(
-	"skills/charles-coding-new-project/SKILL.md"
-	"skills/charles-coding-legacy-project/SKILL.md"
-	"skills/charles-coding-new-feature/SKILL.md"
-	"skills/charles-coding-bugfix/SKILL.md"
-	"skills/charles-coding-refactor/SKILL.md"
-	"skills/charles-coding-review/SKILL.md"
+	"skills/charles-coding/playbooks/new-project.md"
+	"skills/charles-coding/playbooks/legacy-project.md"
+	"skills/charles-coding/playbooks/new-feature.md"
+	"skills/charles-coding/playbooks/bugfix.md"
+	"skills/charles-coding/playbooks/refactor.md"
+	"skills/charles-coding/playbooks/review.md"
 )
 
 PASS_COUNT=0
@@ -81,7 +81,7 @@ else
 fi
 
 # 三、lint 范围描述串：四处必须逐字一致
-LINT_SCOPE="禁用字符/文件头/注释语法/注释篇幅/注释黑话/必需文件/命名/模块边界/样式注释/import 排版/测试位置/压测/集合写法/类型注解"
+LINT_SCOPE="禁用字符/文件头/注释语法/注释篇幅/注释黑话/必需文件/命名/模块边界/样式注释/import 排版/测试位置/压测/集合写法/类型注解/错误处理"
 
 expect_in_file "${CHECK_SH}" "${LINT_SCOPE}" "lint 范围串在 check.sh"
 expect_in_file "${AGENTS}" "${LINT_SCOPE}" "lint 范围串在 AGENTS.md"
@@ -127,18 +127,18 @@ expect_in_file "${AGENTS}" "单一入口" "单一入口原则已内联进 AGENTS
 expect_in_file "templates/project-template/.import-boundaries" "受保护模块路径片段" "模块边界配置示例存在"
 
 # 四之三之二、样式禁注释与 import 排版必须同时活在分册与项目模板里
-expect_in_file "skills/charles-coding-standards/languages/html-css.md" "## CSS 里不写注释" "CSS 禁注释已写入分册"
-expect_in_file "skills/charles-coding-standards/stacks/vue.md" "块不写注释" "style 块禁注释已写入 Vue 分册"
+expect_in_file "skills/charles-coding/standards/languages/html-css.md" "## CSS 里不写注释" "CSS 禁注释已写入分册"
+expect_in_file "skills/charles-coding/standards/stacks/vue.md" "块不写注释" "style 块禁注释已写入 Vue 分册"
 expect_in_file "${AGENTS}" "样式不写注释" "CSS 禁注释已内联进 AGENTS.md"
-expect_in_file "skills/charles-coding-standards/languages/javascript-typescript.md" "## import 排版" "import 排版已写入分册"
+expect_in_file "skills/charles-coding/standards/languages/javascript-typescript.md" "## import 排版" "import 排版已写入分册"
 expect_in_file "${AGENTS}" "import 排版" "import 排版已内联进 AGENTS.md"
-expect_in_file "skills/charles-coding-standards/rules/common.md" "## 元素与空行排版" "元素排版规则已写入通用模块"
+expect_in_file "skills/charles-coding/standards/rules/common.md" "## 元素与空行排版" "元素排版规则已写入通用模块"
 
 # 四之三之三、本轮规则必须同时活在分册与项目模板里
-expect_in_file "skills/charles-coding-standards/domains/testing.md" "## 测试代码位置" "测试代码位置已写入测试分册"
-expect_in_file "${AGENTS}" "测试代码集中放" "测试代码位置已内联进 AGENTS.md"
+expect_in_file "skills/charles-coding/standards/domains/testing.md" "## 测试代码位置" "测试代码位置已写入测试分册"
+expect_in_file "${AGENTS}" "集中放所在应用的 \`tests/\`" "测试代码位置已内联进 AGENTS.md"
 STRESS_DOCS=(
-	"skills/charles-coding-standards/domains/testing.md"
+	"skills/charles-coding/standards/domains/testing.md"
 	"${AGENTS}"
 	"${PROCESS}"
 	"${SKILL}"
@@ -152,23 +152,24 @@ for stress_doc in "${STRESS_DOCS[@]}"; do
 	expect_in_file "${stress_doc}" "压测：不适用" "压测不适用声明已写入 ${stress_doc}"
 done
 
-expect_in_file "skills/charles-coding-standards/rules/git.md" "## 提交粒度" "提交粒度已写入 Git 模块"
+expect_in_file "skills/charles-coding/standards/rules/git.md" "## 提交粒度" "提交粒度已写入 Git 模块"
 expect_in_file "${AGENTS}" "提交粒度" "提交粒度已内联进 AGENTS.md"
 expect_in_file "${TEXT}" "禁止用 \`--\` 追加功能说明" "文件头描述粒度已写入文本模块"
 expect_in_file "${AGENTS}" "禁止用 \`--\` 追加功能说明" "文件头描述粒度已内联进 AGENTS.md"
-expect_in_file "skills/charles-coding-standards/stacks/vue.md" "## 常量（constants）" "常量规范已写入 Vue 分册"
-expect_in_file "skills/charles-coding-standards/stacks/vue.md" "## 全局组件注册" "全局组件注册已写入 Vue 分册"
+expect_in_file "skills/charles-coding/standards/stacks/vue.md" "## 常量（constants）" "常量规范已写入 Vue 分册"
+expect_in_file "skills/charles-coding/standards/stacks/vue.md" "## 全局组件注册" "全局组件注册已写入 Vue 分册"
 expect_in_file "${REPORTING}" "## 分析输出格式" "分析输出格式已归入汇报模块"
 expect_in_file "${COLLABORATION}" "reporting.md" "协作模块已引用汇报模块"
 
 # 四之三之五、集合处理写法与 Python 类型注解必须同时活在通用模块、语言分册、红线与项目模板里
 COLLECTION_DOCS=(
-	"skills/charles-coding-standards/rules/common.md"
-	"skills/charles-coding-standards/languages/python.md"
-	"skills/charles-coding-standards/languages/java.md"
-	"skills/charles-coding-standards/languages/kotlin.md"
-	"skills/charles-coding-standards/languages/javascript-typescript.md"
-	"skills/charles-coding-standards/languages/go.md"
+	"skills/charles-coding/standards/rules/common.md"
+	"skills/charles-coding/standards/languages/python.md"
+	"skills/charles-coding/standards/languages/java.md"
+	"skills/charles-coding/standards/languages/kotlin.md"
+	"skills/charles-coding/standards/languages/javascript-typescript.md"
+	"skills/charles-coding/standards/languages/go.md"
+	"skills/charles-coding/standards/languages/rust.md"
 )
 
 for collection_doc in "${COLLECTION_DOCS[@]}"; do
@@ -177,10 +178,63 @@ done
 
 expect_in_file "${SKILL}" "集合处理一律显式循环" "集合处理写法已进入交付红线"
 expect_in_file "${AGENTS}" "集合处理一律显式循环" "集合处理写法已内联进 AGENTS.md"
-expect_in_file "skills/charles-coding-standards/languages/python.md" '没有返回值写 `-> None`' "Python 类型注解已写入分册"
+expect_in_file "skills/charles-coding/standards/languages/python.md" '没有返回值写 `-> None`' "Python 类型注解已写入分册"
 expect_in_file "${AGENTS}" '没有返回值写 `-> None`' "Python 类型注解已内联进 AGENTS.md"
 expect_in_file "templates/project-template/pyproject.toml" '"PERF401"' "Ruff 反向规则已写进脚手架 ignore"
 expect_in_file "templates/project-template/eslint.config.js" '"no-nested-ternary"' "嵌套三元已写进脚手架 ESLint"
+
+# 四之三之六、Rust 支持必须同时活在分册、测试分册与脚手架里
+expect_in_file "skills/charles-coding/standards/languages/rust.md" "cargo clippy --all-targets -- -D warnings" "Rust 交付闸门已写入分册"
+expect_in_file "skills/charles-coding/standards/domains/testing.md" "Rust：\`tests/\`" "Rust 测试位置已写入测试分册"
+expect_in_file "templates/project-template/.editorconfig" "rs}]" "Rust 缩进已写进脚手架 .editorconfig"
+expect_in_file "templates/project-template/scripts/test.sh" "cargo clippy --all-targets -- -D warnings" "Rust 闸门已写进脚手架 test.sh"
+expect_in_file "templates/project-template/.github/workflows/verify.yml" "hashFiles('Cargo.toml')" "Rust 工具链已写进脚手架 CI"
+expect_in_file "templates/project-template/.gitignore" "target/" "Rust 构建产物已写进脚手架 .gitignore"
+
+# 四之三之七、项目目录结构：架构模块定约定，语言与技术栈分册、测试与流程模块、校验器同源引用
+expect_in_file "${ARCHITECTURE}" "## 项目目录结构" "项目目录结构已写入架构模块"
+expect_in_file "${ARCHITECTURE}" "apps/<应用名>/" "多应用目录 apps/ 已写入架构模块"
+expect_in_file "${ARCHITECTURE}" "packages/<库名>/" "共享库目录 packages/ 已写入架构模块"
+STRUCTURE_DOCS=(
+	"skills/charles-coding/standards/languages/go.md"
+	"skills/charles-coding/standards/languages/python.md"
+	"skills/charles-coding/standards/languages/java.md"
+	"skills/charles-coding/standards/languages/kotlin.md"
+	"skills/charles-coding/standards/languages/rust.md"
+	"skills/charles-coding/standards/languages/javascript-typescript.md"
+	"skills/charles-coding/standards/stacks/vue.md"
+	"skills/charles-coding/standards/stacks/react.md"
+	"skills/charles-coding/standards/stacks/web.md"
+	"skills/charles-coding/standards/stacks/nodejs.md"
+)
+
+for structure_doc in "${STRUCTURE_DOCS[@]}"; do
+	expect_in_file "${structure_doc}" "apps/<应用名>/" "多应用目录约定已写入 ${structure_doc}"
+	expect_in_file "${structure_doc}" "architecture.md#项目目录结构" "${structure_doc} 已引用项目目录结构"
+done
+
+for layout_doc in "skills/charles-coding/standards/domains/testing.md" "templates/project-template/test_cases/README.md"; do
+	expect_in_file "${layout_doc}" "<应用名>" "用例按应用名分组已写入 ${layout_doc}"
+done
+
+expect_in_file "${PROCESS}" "docs/modules/<应用名>/<模块名>.md" "模块文档按应用名分组已写入 process.md"
+expect_in_file "${PROCESS}" "test_cases/<应用名>/<类型>/x.md" "用例按应用名分组已写入 process.md"
+expect_in_file "templates/module-doc.md" "docs/modules/<应用名>/<模块名>.md" "模块文档按应用名分组已写入模块文档模板"
+expect_in_file "${CHECK_SH}" "test_cases/<应用名>/<测试类型>/x.md" "check.sh 检查三按应用名校验用例层级"
+expect_in_file "${CHECK_SH}" "测试集中放所在应用的 tests/" "check.sh 检查十一提示所在应用的 tests/"
+expect_in_file "${PROCESS}" "测试代码集中放所在应用的 \`tests/\`" "process.md 测试位置与检查十一同源"
+expect_in_file "templates/project-template/scripts/test.sh" "apps/*/" "脚手架 test.sh 遍历 apps/*/"
+expect_in_file "templates/project-template/scripts/dev.sh" "apps/*/" "脚手架 dev.sh 遍历 apps/*/"
+
+# 写死的 backend/frontend 目录不得回到入口、角色、playbook、规范分册、模板与校验器
+HARDCODED_LAYOUT_HITS=$(grep -rlE '(^|[^[:alnum:]_-])(frontend|backend)/' \
+	skills/charles-coding templates "${CHECK_SH}" README.md 2>/dev/null || true)
+
+if [ -z "${HARDCODED_LAYOUT_HITS}" ]; then
+	pass "规范分册、模板与校验器无写死的 backend/frontend 目录"
+else
+	fail "仍有写死的 backend/frontend 目录: $(printf '%s' "${HARDCODED_LAYOUT_HITS}" | tr '\n' ' ')"
+fi
 
 # 四之三之四、规范分册的文件头不得带前缀标签(md 不进 check.sh 扫描范围,靠这条兜底)
 LABEL_HITS=$(grep -rlE '^(作用|文件作用|文件用途|文件说明)[:：]' skills/ templates/ 2>/dev/null || true)
@@ -219,18 +273,19 @@ fi
 HEADER_FILES=(
 	"${SKILL}"
 	"${AGENTS}"
-	"skills/charles-coding-standards/languages/java.md"
-	"skills/charles-coding-standards/languages/go.md"
-	"skills/charles-coding-standards/languages/python.md"
-	"skills/charles-coding-standards/languages/kotlin.md"
-	"skills/charles-coding-standards/languages/sql.md"
-	"skills/charles-coding-standards/languages/javascript-typescript.md"
-	"skills/charles-coding-standards/languages/html-css.md"
-	"skills/charles-coding-standards/stacks/react.md"
-	"skills/charles-coding-standards/stacks/vue.md"
-	"skills/charles-coding-standards/stacks/android.md"
-	"skills/charles-coding-standards/stacks/nodejs.md"
-	"skills/charles-coding-standards/domains/ai-ml.md"
+	"skills/charles-coding/standards/languages/java.md"
+	"skills/charles-coding/standards/languages/go.md"
+	"skills/charles-coding/standards/languages/python.md"
+	"skills/charles-coding/standards/languages/kotlin.md"
+	"skills/charles-coding/standards/languages/sql.md"
+	"skills/charles-coding/standards/languages/javascript-typescript.md"
+	"skills/charles-coding/standards/languages/html-css.md"
+	"skills/charles-coding/standards/languages/rust.md"
+	"skills/charles-coding/standards/stacks/react.md"
+	"skills/charles-coding/standards/stacks/vue.md"
+	"skills/charles-coding/standards/stacks/android.md"
+	"skills/charles-coding/standards/stacks/nodejs.md"
+	"skills/charles-coding/standards/domains/ai-ml.md"
 	"${TEXT}"
 	"${ARCHITECTURE}"
 	"${COLLABORATION}"
@@ -276,6 +331,69 @@ else
 	fail "仓库自身含被禁字符:"
 	printf '%s\n' "${FORBIDDEN_HITS}" | head -10 | sed 's/^/         /'
 fi
+
+# 五、编排引擎与 skill 的同源文件
+TEAM_CHECKER="tools/team/check_verification.py"
+TEMPLATE_CHECKER="templates/project-template/.github/scripts/check_verification.py"
+
+if cmp -s "${TEAM_CHECKER}" "${TEMPLATE_CHECKER}"; then
+	pass "合并条件校验脚本与脚手架副本逐字一致"
+else
+	fail "合并条件校验脚本与脚手架副本不一致: ${TEAM_CHECKER} vs ${TEMPLATE_CHECKER}"
+fi
+
+# 角色默认模型：models.md 表格与 support.py 的 DEFAULT_MODELS 一致
+MODEL_DIFF=$(python3 - <<'PY'
+import pathlib
+import re
+import sys
+sys.path.insert(0, "tools/team")
+import support
+table = {}
+for line in pathlib.Path("skills/charles-coding/models.md").read_text(encoding="utf-8").splitlines():
+    match = re.match(r"^\| (captain|coder|verifier|reviewer) \| (\S+) \| (\S+) \|", line)
+    if match:
+        table[match.group(1)] = f"{match.group(2)} {match.group(3)}"
+if table != support.DEFAULT_MODELS:
+    print(f"models.md={table} support.py={support.DEFAULT_MODELS}")
+PY
+)
+
+if [ -z "${MODEL_DIFF}" ]; then
+	pass "角色默认模型在 models.md 与 support.py 中一致"
+else
+	fail "角色默认模型不一致: ${MODEL_DIFF}"
+fi
+
+# 引擎读取的角色指令必须保留引擎填充的占位符，否则规范原文不会被内联
+check_placeholders() {
+	local file="$1"
+	shift
+	for placeholder in "$@"; do
+		expect_in_file "skills/charles-coding/roles/${file}" "{${placeholder}}" "角色指令 ${file} 含占位符 ${placeholder}"
+	done
+}
+
+check_placeholders "coder.md" hard_rules language_rules playbook files shared_files ci_command extra
+check_placeholders "verifier.md" hard_rules sha base files rebuttal
+check_placeholders "reviewer.md" hard_rules sha base
+check_placeholders "captain-plan.md" task plan_doc min_tasks max_tasks
+check_placeholders "captain-review.md" hard_rules sha base shared_files
+
+# 引擎内联的红线取自 SKILL.md 的"交付红线"一节，标题改名会让组员拿不到红线
+expect_in_file "skills/charles-coding/SKILL.md" "## 交付红线" "SKILL.md 保留引擎读取的交付红线标题"
+expect_in_file "tools/team/support.py" 'markdown_section(text, "交付红线")' "引擎按交付红线标题抽取原文"
+
+# 证据 ref 在引擎、校验脚本、workflow 三处一致
+for evidence_file in tools/team/support.py tools/team/check_verification.py templates/project-template/.github/workflows/independent-verification.yml; do
+	expect_in_file "${evidence_file}" "refs/notes/charles-coding-verify" "证据 ref 一致 (${evidence_file})"
+done
+
+# ruleset 要求的两项检查与 workflow 的 job 名一致
+expect_in_file "tools/team/ruleset-main.json" '"context": "ci"' "ruleset 要求 ci"
+expect_in_file "tools/team/ruleset-main.json" '"context": "independent-verification"' "ruleset 要求 independent-verification"
+expect_in_file "templates/project-template/.github/workflows/verify.yml" "name: ci" "脚手架 CI 有名为 ci 的汇总 job"
+expect_in_file "templates/project-template/.github/workflows/independent-verification.yml" "name: independent-verification" "独立验证 workflow 的 job 名为 independent-verification"
 
 echo "==============================="
 echo "通过 ${PASS_COUNT} 项，失败 ${FAIL_COUNT} 项"

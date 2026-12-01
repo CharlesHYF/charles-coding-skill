@@ -1,6 +1,6 @@
 # 本仓自测闸门
 # 创建日期：2026-08-31
-# 修改日期：2026-10-08
+# 修改日期：2026-12-01
 name: test
 
 on:
@@ -28,6 +28,9 @@ jobs:
           bash tests/run_tests.sh
           bash tests/test_git_commands.sh
           bash tests/test_template_make.sh
+
+      - name: 编排引擎测试
+        run: bash tests/run_team_tests.sh
 
       - name: 规则一致性自检
         run: bash tests/check_consistency.sh
