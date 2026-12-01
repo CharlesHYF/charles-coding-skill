@@ -386,6 +386,10 @@ check_placeholders "captain-triage.md" hard_rules sha base source findings ci_co
 
 # 引擎内联的红线取自 SKILL.md 的"交付红线"一节，标题改名会让组员拿不到红线
 expect_in_file "skills/charles-coding/SKILL.md" "## 交付红线" "SKILL.md 保留引擎读取的交付红线标题"
+# 分支命名：规则与引擎一致
+expect_in_file "skills/charles-coding/standards/rules/git.md" "agents/feature/<任务>-<n>" "git 规范写明组员分支命名"
+expect_in_file "tools/team/engine.py" 'return f"feature/{self.task_id}"' "引擎的任务分支为 feature/<任务>"
+expect_in_file "tools/team/engine.py" '"branch": f"agents/feature/{self.task_id}-{number}"' "引擎的组员分支为 agents/feature/<任务>-<n>"
 expect_in_file "tools/team/support.py" 'markdown_section(text, "交付红线")' "引擎按交付红线标题抽取原文"
 
 # 证据 ref 在引擎、校验脚本、workflow 三处一致

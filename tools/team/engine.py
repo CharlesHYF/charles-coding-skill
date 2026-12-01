@@ -296,9 +296,9 @@ class Run:
     @property
     def integration_branch(self) -> str:
         """
-        集成分支名
+        任务分支 feature/<任务>：组长持有，只接收经验证的组员分支合并，用它对 main 开 PR
         """
-        return f"agents/feature/{self.task_id}"
+        return f"feature/{self.task_id}"
 
     @property
     def integration_wt(self) -> pathlib.Path:
@@ -526,6 +526,16 @@ class Run:
                 }],
                 "shared_files": [], "union_files": [], "decisions": [],
             })
+            source = self.config.get("ship_source")
+            if source:
+                # 直接做：负责人已在自己的 agents 分支写好代码，复制为组员分支后从 CI 与验证开始，不再编码
+                task = self.state["tasks"]["T1"]
+                support.git(self.repo, "fetch", self.config["remote"])
+                support.git(self.repo, "branch", "-f", task["branch"], source)
+                task["state"] = "CI"
+                task["author"] = "lead"
+                self.save()
+                self.event("ship_source", branch=source, subtask_branch=task["branch"])
             return True
         if self.config["preset_plan"]:
             self.install_plan(json.loads(pathlib.Path(self.config["preset_plan"]).read_text(encoding="utf-8")))
@@ -1066,7 +1076,8 @@ class Run:
             self.bump(task, "ci_fail", "合并到集成分支后 CI 失败", support.tail(ci.stdout + ci.stderr, 60))
             return
         self.set_task_state(task, "MERGED", f"已合并 {support.git(integration, 'rev-parse', 'HEAD')[:8]}")
-        pushed = self.push(f"{self.integration_branch}:{self.integration_branch}", f"{task['branch']}:{task['branch']}", f"+{support.NOTES_REF}:{support.NOTES_REF}")
+        # 组员分支只留在本地：它的提交已随任务分支的合并提交一起推上远端，证据按提交编号绑定
+        pushed = self.push(f"{self.integration_branch}:{self.integration_branch}", f"+{support.NOTES_REF}:{support.NOTES_REF}")
         if pushed.returncode != 0:
             self.event("push_warn", stderr=support.tail(pushed.stderr, 5))
 
@@ -1542,11 +1553,16 @@ class Run:
 
     def merge_main_github(self) -> str:
         """
-        GitHub 模式：开 PR、等 ci、审查、重跑独立验证检查、合并；平台未强制时停在合并前
+        GitHub 模式：审查者先审、证据与任务分支一起推送，再开 PR，等 ci 与 independent-verification，合并；平台未强制时停在合并前
+        证据在开 PR 之前就在远端，PR 第一次跑检查即可通过，正常流程不会产生失败的检查与通知邮件
         """
+        review = self.pr_review()
+        if review["verdict"] != "pass":
+            return review["verdict"]
+        sha = review["sha"]
         pushed = self.push(f"{self.integration_branch}:{self.integration_branch}", f"+{support.NOTES_REF}:{support.NOTES_REF}")
         if pushed.returncode != 0:
-            self.block("推送集成分支", "推送失败", pushed.stderr)
+            self.block("推送任务分支", "推送失败", pushed.stderr)
             return "blocked"
         self.set_run_state("PR_OPEN")
         pr = self.state.get("pr_number")
@@ -1559,9 +1575,8 @@ class Run:
             self.state["pr_number"] = pr
             self.save()
             self.event("pr_opened", pr=pr, url=proc.stdout.strip())
-        sha = support.git(self.integration_wt, "rev-parse", "HEAD")
         self.set_run_state("PR_CI", f"PR #{pr} 头 {sha[:8]}")
-        checks = self.wait_checks(sha, ["ci"])
+        checks = self.wait_checks(sha, ["ci", "independent-verification"])
         if checks.get("_") == "stopped":
             return "stopped"
         if checks.get("ci") != "success":
@@ -1571,17 +1586,12 @@ class Run:
                 return "blocked"
             self.state["pr_ci_fail"] = failures + 1
             return self.route_failure(f"C{failures + 1}", "PR CI 失败", [{"file": "", "description": f"PR CI 结果 {checks}", "evidence": self.failed_ci_log(sha)}])
-        review = self.pr_review()
-        if review["verdict"] != "pass":
-            return review["verdict"]
-        pushed = self.push(f"+{support.NOTES_REF}:{support.NOTES_REF}")
-        if pushed.returncode != 0:
-            self.block("推送证据", "推送 refs/notes 失败", pushed.stderr)
-            return "blocked"
-        conclusion = self.rerun_pr_verification(sha)
-        if conclusion != "success":
-            self.block("独立验证检查", f"independent-verification 结论：{conclusion}", "查看 PR 的 Actions 日志")
-            return "blocked"
+        if checks.get("independent-verification") != "success":
+            # 兜底：检查启动早于证据到达远端时重跑一次
+            conclusion = self.rerun_pr_verification(sha)
+            if conclusion != "success":
+                self.block("独立验证检查", f"independent-verification 结论：{conclusion}", "查看 PR 的 Actions 日志")
+                return "blocked"
         enforced, why = self.platform_enforced()
         if not enforced:
             self.block("合并 main", "平台未强制合并条件，PR 已开并通过审查，按规则不由 AI 合并", why)
@@ -1601,114 +1611,6 @@ class Run:
             return self.revert(self.state["main_merge_sha"], f"合并后 main CI 失败：{post}")
         return "ok"
 
-    # ---------------------- 直接做模式 ----------------------
-
-    def ship(self, branch: str) -> int:
-        """
-        负责人自己完成的分支：交给换模型的验证者独立验证，再按同样的合并条件合并 main
-        """
-        self.state.setdefault("metrics", {"cost_usd": 0.0, "agents": []})
-        self.state.setdefault("t0", time.time())
-        self.state.setdefault("tasks", {})
-        self.state.setdefault("shared_files", [])
-        remote_main = f"{self.config['remote']}/{self.config['base_branch']}"
-        support.git(self.repo, "fetch", self.config["remote"])
-        if not self.acquire_main_lock():
-            return self.finish_stopped()
-        try:
-            # 分支可能正检出在负责人的工作目录里，这里用分离检出，推送时直接更新远端分支
-            ship_wt = self.wt_root / "_ship"
-            self.add_worktree(ship_wt, branch, detach=True)
-            if support.run_cmd(["git", "merge-base", "--is-ancestor", remote_main, "HEAD"], ship_wt).returncode != 0:
-                proc = support.run_cmd(["git", "merge", "--no-edit", "-m", "sync: main", remote_main], ship_wt)
-                if proc.returncode != 0:
-                    support.run_cmd(["git", "merge", "--abort"], ship_wt)
-                    self.block("同步 main", "分支与最新 main 冲突，请先解决后重新 ship", proc.stdout + proc.stderr)
-                    self.set_run_state("BLOCKED", "同步 main 冲突")
-                    return EXIT_BLOCKED
-            sha = support.git(ship_wt, "rev-parse", "HEAD")
-            base = support.git(ship_wt, "merge-base", remote_main, "HEAD")
-            ci = self.run_ci(ship_wt)
-            if ci.returncode != 0:
-                self.block("CI", f"`{self.config['ci_command']}` 未通过", support.tail(ci.stdout + ci.stderr, 60))
-                self.set_run_state("BLOCKED", "CI 未通过")
-                return EXIT_BLOCKED
-            task = {"id": "T1", "title": self.config.get("title", self.task_id), "spec": self.task_text(), "acceptance": ["任务说明中的全部要求实现且有测试覆盖"], "files": ["*"], "counters": {}}
-            self.set_run_state("VERIFYING")
-            outcome = self.review_with_retry("verifier", "ship-verify", self.verifier_prompt(task, sha, base), sha)
-            if outcome["status"] != "ok" or outcome["verdict"] != "pass":
-                self.block("独立验证", "验证未通过或证据作废，修复后重新 ship", json.dumps(outcome.get("blocking", outcome.get("mismatches", [])), ensure_ascii=False, indent=1))
-                self.set_run_state("BLOCKED", "独立验证未通过")
-                return EXIT_BLOCKED
-            self.write_note(sha, self.evidence("task-verifier", sha, base, outcome, {"agent_id": f"lead:{self.task_id}:{sha[:12]}"}, "ship"))
-            self.state["tasks"]["T1"] = {**task, "state": "MERGED", "verified_sha": sha, "branch": branch}
-            outcome_code = self.ship_merge(branch, ship_wt, sha)
-            self.remove_worktree(ship_wt)
-            return outcome_code
-        finally:
-            self.release_main_lock()
-
-    def ship_merge(self, branch: str, ship_wt: pathlib.Path, sha: str) -> int:
-        """
-        直接做模式的合并：本地模式推 main，GitHub 模式走 PR
-        """
-        if self.config["mode"] == "local":
-            # 证据绑定的提交必须先到远端，远端钩子才能找到它
-            pushed = self.push(f"{sha}:refs/heads/{branch}", f"+{support.NOTES_REF}:{support.NOTES_REF}")
-            if pushed.returncode != 0:
-                self.block("推送分支", "推送失败", pushed.stderr)
-                self.set_run_state("BLOCKED", "推送失败")
-                return EXIT_BLOCKED
-            main_wt = self.wt_root / "_main"
-            self.add_worktree(main_wt, f"{self.config['remote']}/{self.config['base_branch']}", detach=True)
-            support.git(main_wt, "merge", "--squash", sha)
-            support.git(main_wt, "commit", "-q", "-m", f"feat({self.task_id}): 合并 {branch}")
-            main_sha = support.git(main_wt, "rev-parse", "HEAD")
-            pushed = self.push(f"{main_sha}:refs/heads/{self.config['base_branch']}")
-            self.remove_worktree(main_wt)
-            if pushed.returncode != 0:
-                self.block("合并 main", "远端拒绝合并", pushed.stderr)
-                self.set_run_state("BLOCKED", "远端拒绝")
-                return EXIT_BLOCKED
-            self.state["main_merge_sha"] = main_sha
-            return self.finish_done()
-        pushed = self.push(f"{sha}:refs/heads/{branch}", f"+{support.NOTES_REF}:{support.NOTES_REF}")
-        if pushed.returncode != 0:
-            self.block("推送分支", "推送失败", pushed.stderr)
-            self.set_run_state("BLOCKED", "推送失败")
-            return EXIT_BLOCKED
-        proc = self.gh("pr", "create", "--base", self.config["base_branch"], "--head", branch, "--title", f"{self.config.get('title', self.task_id)}", "--body", self.pr_body())
-        if proc.returncode != 0:
-            self.block("开 PR", "gh pr create 失败", proc.stderr)
-            self.set_run_state("BLOCKED", "开 PR 失败")
-            return EXIT_BLOCKED
-        pr = int(proc.stdout.strip().rsplit("/", 1)[-1])
-        self.state["pr_number"] = pr
-        self.event("pr_opened", pr=pr, url=proc.stdout.strip())
-        checks = self.wait_checks(sha, ["ci"])
-        conclusion = self.rerun_pr_verification(sha)
-        if checks.get("ci") != "success" or conclusion != "success":
-            self.block("PR 检查", f"ci={checks.get('ci')} independent-verification={conclusion}", "查看 PR 的 Actions 日志")
-            self.set_run_state("BLOCKED", "PR 检查未通过")
-            return EXIT_BLOCKED
-        enforced, why = self.platform_enforced()
-        if not enforced:
-            self.block("合并 main", "平台未强制合并条件，PR 已开并通过检查，按规则不由 AI 合并", why)
-            self.set_run_state("BLOCKED", "平台未强制")
-            return EXIT_BLOCKED
-        merged = self.gh("pr", "merge", str(pr), "--squash")
-        if merged.returncode != 0:
-            self.block("合并 main", "GitHub 拒绝合并", merged.stdout + merged.stderr)
-            self.set_run_state("BLOCKED", "GitHub 拒绝合并")
-            return EXIT_BLOCKED
-        info = json.loads(self.gh("pr", "view", str(pr), "--json", "mergeCommit").stdout)
-        self.state["main_merge_sha"] = info["mergeCommit"]["oid"]
-        post = self.wait_checks(self.state["main_merge_sha"], ["ci"])
-        if post.get("ci") not in ("success", None):
-            self.revert(self.state["main_merge_sha"], f"合并后 main CI 失败：{post}")
-            return EXIT_BLOCKED
-        return self.finish_done()
-
     # ---------------------- revert ----------------------
 
     def revert(self, sha: str, reason: str) -> str:
@@ -1726,7 +1628,8 @@ class Run:
         if support.run_cmd(["git", "merge-base", "--is-ancestor", sha, remote_base], self.repo).returncode != 0:
             self.block("revert", f"提交 {sha[:8]} 不在 {remote_base} 上，不需要回滚", "")
             return "blocked"
-        branch = f"agents/feature/revert-{sha[:8]}"
+        # 回滚提交由引擎机械生成，不是 Agent 写的代码，直接放在回滚任务分支上
+        branch = f"feature/revert-{sha[:8]}"
         revert_wt = self.wt_root / "_revert"
         self.add_worktree(revert_wt, remote_base, branch=branch)
         proc = support.run_cmd(["git", "revert", "--no-edit", sha], revert_wt)
@@ -1767,14 +1670,19 @@ class Run:
                 self.block("revert", "开 revert PR 失败", proc.stderr)
                 return "blocked"
             pr = proc.stdout.strip().rsplit("/", 1)[-1]
-            ci_checks = self.wait_checks(head, ["ci"])
-            conclusion = self.rerun_pr_verification(head)
-            self.event("revert_checks", ci=ci_checks, verification=conclusion)
+            # 回滚证据在开 PR 之前已推送，正常情况下第一次检查即通过；未通过才重跑一次
+            ci_checks = self.wait_checks(head, ["ci", "independent-verification"])
+            conclusion = ci_checks.get("independent-verification", "")
+            if conclusion != "success":
+                conclusion = self.rerun_pr_verification(head)
+            self.event("revert_checks", ci=ci_checks.get("ci"), verification=conclusion)
             merged = self.gh("pr", "merge", pr, "--squash")
             if merged.returncode != 0:
                 self.block("revert", "GitHub 拒绝合并 revert PR", merged.stdout + merged.stderr)
                 return "blocked"
         self.set_run_state("REVERTED", reason)
+        self.remove_worktree(revert_wt)
+        self.delete_branches([branch], remote=True)
         self.write_report()
         return "reverted"
 
@@ -1873,12 +1781,44 @@ class Run:
 
     def finish_done(self) -> int:
         """
-        完成：记录耗时并写报告
+        完成：记录耗时、清理分支与 worktree 并写报告
         """
         self.state["metrics"]["wall_s"] = round(time.time() - self.state["t0"], 1)
         self.set_run_state("DONE", f"main 合并提交 {self.state.get('main_merge_sha', '')[:8]}")
+        self.cleanup_branches()
         self.write_report()
         return EXIT_DONE
+
+    def delete_branches(self, branches: list[str], remote: bool) -> None:
+        """
+        删除本地分支，remote 为真时同时删除远端同名分支；分支不存在时忽略
+        """
+        with self.git_lock:
+            for branch in branches:
+                support.run_cmd(["git", "branch", "-D", branch], self.repo)
+                if remote:
+                    support.run_cmd(["git", "push", self.config["remote"], "--delete", branch], self.repo)
+
+    def cleanup_branches(self) -> None:
+        """
+        合并 main 后清理：删除远端与本地的任务分支、本地组员分支、负责人直接做的源分支与全部 worktree；运行目录保留
+        """
+        if self.wt_root.exists():
+            for path in sorted(self.wt_root.iterdir()):
+                self.remove_worktree(path)
+        with self.git_lock:
+            support.run_cmd(["git", "worktree", "prune"], self.repo)
+        local: list[str] = []
+        for task in self.state.get("tasks", {}).values():
+            if task.get("branch"):
+                local.append(task["branch"])
+        self.delete_branches(local, remote=False)
+        remote_branches = [self.integration_branch]
+        source = self.config.get("ship_source", "")
+        if source.startswith("agents/feature/"):
+            remote_branches.append(source)
+        self.delete_branches(remote_branches, remote=True)
+        self.event("branches_cleaned", branches=local + remote_branches)
 
     def finish_blocked(self, reason: str) -> int:
         """

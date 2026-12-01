@@ -24,7 +24,7 @@ metadata:
 
    | 档位 | 适用 | 做法 |
    | --- | --- | --- |
-   | 直接做 | 小改动，一个文件或一个函数 | 自己按 playbook 改，提交到 `agents/feature/<描述>`，`team.py ship` 交给验证者并合并 |
+   | 直接做 | 小改动，一个文件或一个函数 | 自己按 playbook 改，提交到 `agents/feature/<任务>`，`team.py ship` 交给验证者，合并进 `feature/<任务>` 后开 PR |
    | 单组员 | 一个组件 | `team.py run --single`：1 个组员 + 1 个验证者 |
    | 设组长 | 3 个及以上可独立实现的组件 | `team.py run`：组长拆分，组员默认最多 3 个并行 |
    | 项目 | 一个大目标或多个任务 | 你把目标拆成任务清单，`team.py program` 按依赖调度，每个任务一个组长或组员，main 的合并串行排队 |
@@ -92,7 +92,7 @@ metadata:
 5. **命名见名知义**，禁止占位名（`tmp` / `obj` / `data1`）、拼音、隐喻黑话
 6. **对外提供 HTTP/RPC 接口且有持久化的服务强制三层架构**：Controller -> Service -> Repository，禁止跨层调用；CLI、定时任务、数据处理脚本豁免
 7. **注释块正文不超过 3 行**，一条注释一行写完，不把一句话折断换行
-8. **AI 代码只提交到 `agents/feature/*`**，禁止任何 AI 联合署名，禁止直接推主干；AI 可以审查与合并（含经 PR 合并到 `main`），但必须满足 [合并条件](standards/rules/git.md#合并条件)：CI 全绿、非作者且换模型的独立验证附实跑证据、GitHub ruleset 强制；**一个任务交付时整理为一个 commit**
+8. **每个任务一个 `feature/<任务>` 分支，AI 代码只提交到 `agents/feature/<任务>-<n>`**，验证通过后合并进 `feature/<任务>` 再经 PR 合并 main，禁止任何 AI 联合署名，禁止直接推主干；AI 可以审查与合并（含经 PR 合并到 `main`），但必须满足 [合并条件](standards/rules/git.md#合并条件)：CI 全绿、非作者且换模型的独立验证附实跑证据、GitHub ruleset 强制；**一个任务交付时整理为一个 commit**
 9. **交付前 `make verify` 全绿**（规范校验 + 测试），未实跑不得声称通过；测试代码放各生态标准测试位置（构建工具不强制的语言集中放所在应用的 `tests/`，Rust 单元测试按惯例写在源码 `#[cfg(test)]` 模块）；新增或改动对外接口、写操作、批量导入导出时必须提供压测脚本和压测报告（`test_cases/stress/report.md`）；其余情况在 `test_cases/stress/README.md` 写明 '压测：不适用' 及理由
 10. **动手前先判定变更类型**，按 [流程规范](standards/rules/process.md) 的闸门表执行对应要求；项目没有 CI 且 `AGENTS.md` 未记录过决定时，先问用户是否需要 CI，一个项目只问一次
 11. **样式里不写任何注释**（`.css` / `.scss` 与 Vue `<style>` 块，含文件头）；**import 顺序**为值 import 在前、`import type` 在后

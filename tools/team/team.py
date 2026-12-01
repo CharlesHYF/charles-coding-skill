@@ -172,11 +172,14 @@ def cmd_abort(args: argparse.Namespace) -> int:
 
 def cmd_ship(args: argparse.Namespace) -> int:
     """
-    直接做模式：负责人已提交到分支，交给验证者独立验证并按合并条件合并 main
+    直接做模式：负责人已在 agents/feature/<任务> 写好代码，引擎按单组员档从 CI 与独立验证开始，合并进 feature/<任务> 后对 main 开 PR
     """
     repo = pathlib.Path(args.repo).resolve()
     run = engine.Run(repo, args.task)
-    overrides: dict[str, Any] = {"title": args.title or args.task, "mode": args.mode}
+    if (run.run_dir / "config.json").exists():
+        sys.stderr.write(f"[NG] 运行 {args.task} 已存在，继续请用 resume\n")
+        return engine.EXIT_CONFIG
+    overrides: dict[str, Any] = {"title": args.title or args.task, "mode": args.mode, "single": True, "ship_source": args.branch, "change_type": "bugfix"}
     if args.spec:
         overrides["spec_file"] = str(pathlib.Path(args.spec).resolve())
     if args.ci_command:
@@ -186,13 +189,8 @@ def cmd_ship(args: argparse.Namespace) -> int:
         for key, value in extra.items():
             overrides[key] = value
     run.init(overrides)
-    run.load()
-    problems = run.preflight()
-    if problems:
-        run.block("启动检查", "配置不满足要求", "\n".join(problems))
-        return engine.EXIT_CONFIG
     install_signal_handlers(run)
-    return run.ship(args.branch)
+    return run.run()
 
 
 def cmd_revert(args: argparse.Namespace) -> int:
@@ -242,11 +240,12 @@ def cmd_reset(args: argparse.Namespace) -> int:
         sys.stderr.write(f"[NG] 运行 {args.task} 已合并 main，不能重置；需要撤回请用 revert\n")
         return engine.EXIT_CONFIG
     cmd_clean(args)
-    prefix = f"agents/feature/{args.task}"
-    branches = support.git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/agents/feature/", check=False).split()
+    task_branch = f"feature/{args.task}"
+    coder_prefix = f"agents/feature/{args.task}-"
+    branches = support.git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/feature/", "refs/heads/agents/feature/", check=False).split()
     removed: list[str] = []
     for branch in branches:
-        if branch == prefix or branch.startswith(prefix + "-"):
+        if branch == task_branch or branch.startswith(coder_prefix):
             support.run_cmd(["git", "branch", "-D", branch], repo)
             support.run_cmd(["git", "push", "origin", "--delete", branch], repo)
             removed.append(branch)

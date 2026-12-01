@@ -26,25 +26,25 @@
         <mxCell id="m-program" value="项目&#xa;大目标拆成任务清单" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;" vertex="1" parent="1">
           <mxGeometry x="880" y="300" width="220" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="x-direct" value="负责人自己改&#xa;提交到 agents/feature/*" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
+        <mxCell id="x-direct" value="负责人自己改&#xa;agents/feature/&lt;任务&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
           <mxGeometry x="40" y="440" width="220" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="x-single" value="组员 coder x1&#xa;独立 worktree" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
+        <mxCell id="x-single" value="组员 coder x1&#xa;agents/feature/&lt;任务&gt;-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
           <mxGeometry x="320" y="440" width="220" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="x-captain" value="组长 captain&#xa;拆分子任务" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
+        <mxCell id="x-captain" value="组长 captain 拆分子任务&#xa;持有 feature/&lt;任务&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
           <mxGeometry x="600" y="440" width="220" height="60" as="geometry" />
         </mxCell>
         <mxCell id="x-program" value="按依赖调度&#xa;每个任务一个组长" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
           <mxGeometry x="880" y="440" width="220" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="x-coders" value="组员 coder x3 并行&#xa;各自分支，引擎跑 CI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
+        <mxCell id="x-coders" value="组员 coder x3 并行&#xa;agents/feature/&lt;任务&gt;-n" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
           <mxGeometry x="600" y="570" width="220" height="60" as="geometry" />
         </mxCell>
         <mxCell id="verifier" value="验证者 verifier&#xa;换模型独立验证，证据经重放写入 refs/notes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
           <mxGeometry x="300" y="710" width="540" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="integrate" value="合并集成分支&#xa;组长整体 review" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
+        <mxCell id="integrate" value="合并进 feature/&lt;任务&gt;&#xa;组长整体 review" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
           <mxGeometry x="450" y="840" width="240" height="60" as="geometry" />
         </mxCell>
         <mxCell id="reviewer" value="审查者 reviewer&#xa;审查 PR" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
@@ -107,13 +107,13 @@
         <mxCell id="e15" value="通过" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endSize=8;fontSize=12;strokeColor=#333333;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="verifier" target="integrate">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e16" value="开 PR" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endSize=8;fontSize=12;strokeColor=#333333;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="integrate" target="reviewer">
+        <mxCell id="e16" value="feature/&lt;任务&gt; 开 PR" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endSize=8;fontSize=12;strokeColor=#333333;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="integrate" target="reviewer">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e17" value="通过" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endSize=8;fontSize=12;strokeColor=#333333;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="reviewer" target="ruleset">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e18" value="两项检查通过" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endSize=8;fontSize=12;strokeColor=#333333;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="ruleset" target="main">
+        <mxCell id="e18" value="两项检查通过，合并后删除分支" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endSize=8;fontSize=12;strokeColor=#333333;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="ruleset" target="main">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e19" value="超过重试上限" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endSize=8;fontSize=12;strokeColor=#b85450;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="verifier" target="blocked">
