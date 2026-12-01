@@ -13,6 +13,7 @@ README 与 Markdown 文档规范
 - **禁止**使用 ` -- `（中文长破折号）：**所有文字表达**统一用 `--`（半角双连字符），禁止在任何文件中出现 ` -- `
 
 ### README 规范
+- **文档中的图**：给开发者看的图（模块文档、PR、注释）画成 ASCII，给外部读者看的图（README、对外文档）用 drawio 导出 PNG，规范与校验脚本见 [charles-coding-graph](../../../charles-coding-graph/SKILL.md)
 - **每次修改代码后**必须检查 `README.md` 是否需要同步更新（技术栈、功能列表、目录结构、启动方式、配置说明等发生变化时同步改动），保持文档与代码一致
 - README 标题**居中**，使用 `<h1 align="center">` 写法：`<h1 align="center">项目名称</h1>`
 - README **必须包含徽章（badge）**，置于标题下方并**居中**，至少涵盖：主要语言/框架及版本、构建/CI 状态（如有）、License、版本号；按项目补充覆盖率、依赖等。统一用 [shields.io](https://shields.io) 风格
