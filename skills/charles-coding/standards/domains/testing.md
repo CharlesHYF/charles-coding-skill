@@ -14,7 +14,7 @@
   - 前端应用：`tests/`，禁止 `src/utils/foo.test.ts` 这种就近放置
   - Python：`tests/`
   - Node / TypeScript：`tests/`
-  - Rust：`tests/`（Cargo 集成测试目录），源码中禁止 `#[cfg(test)] mod tests` 内联测试模块，`scripts/check.sh` 检查十一拦截
+  - Rust：`tests/`（Cargo 集成测试目录）放集成测试；单元测试按语言惯例写在源码文件末尾的 `#[cfg(test)] mod tests`
 - **例外只有两类，因为构建工具强制**：
   - **Go**：`xxx_test.go` 必须与被测源码同包同目录，这是 Go 工具链的硬要求
   - **Java / Kotlin**：Maven 与 Gradle 固定读 `src/test/java` 与 `src/test/kotlin`

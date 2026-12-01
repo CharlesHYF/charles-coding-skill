@@ -78,9 +78,9 @@
 - **样式不写注释**：`.css` / `.scss` 文件与 Vue SFC 的 `<style>` 块内禁止出现任何注释，含文件头；样式意图由 class 名与 CSS 自定义属性命名表达，设计决策写进模块文档。`scripts/check.sh` 检查九会拦。
 - **import 排版**：顺序固定为第三方值 import、项目内值 import、全部 type import、常量与其余代码，组间空一行；type 一律用 `import type`，**禁止把 type import 混进值 import 中间**。`scripts/check.sh` 检查十会拦。
 - **元素多行书写**：模板里所有元素属性各占一行、文本单独占一行、结束的 `>` 或 `/>` 单独占一行，同一父元素下相邻子元素之间空一行；只有组件自闭合，`div`、`span`、`iframe`、`button` 等原生标签永远成对出现。TS/JS 里同一数组的相邻元素之间空一行，对象内部键值对不空行。排版只改格式，不动顺序、命名、属性与业务逻辑。
-- **测试代码放各生态标准位置**：构建工具不强制的语言（前端、Python、Node、Rust）集中放所在应用的 `tests/`（多应用仓库为 `apps/<应用名>/tests/`），禁止 `src/utils/foo.test.ts` 这种就近放置。例外只有 Go(`xxx_test.go` 必须同目录)与 Java/Kotlin(构建工具固定读 `src/test`)。`scripts/check.sh` 检查十一会拦。
+- **测试代码放各生态标准位置**：构建工具不强制的语言（前端、Python、Node）集中放所在应用的 `tests/`（多应用仓库为 `apps/<应用名>/tests/`），禁止 `src/utils/foo.test.ts` 这种就近放置。例外只有 Go(`xxx_test.go` 必须同目录)、Java/Kotlin(构建工具固定读 `src/test`)与 Rust(单元测试写在源码末尾的 `#[cfg(test)]` 模块，集成测试放 `tests/`)。`scripts/check.sh` 检查十一会拦。
 - **目录结构**：新项目单应用根目录即应用，按语言生态标准布局；多应用用 `apps/<应用名>/` + `packages/<库名>/`；已有项目保持原目录。
-- **Rust**：非测试代码禁止 `.unwrap()`，`unsafe` 块上方写 `// SAFETY:` 说明，交付前 `cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过。`scripts/check.sh` 检查十五会拦 unwrap。
+- **Rust**：迭代器适配器链按语言惯例允许，一条链只做一件事；非测试代码禁止 `.unwrap()`，`unsafe` 块上方写 `// SAFETY:` 说明，交付前 `cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过。`scripts/check.sh` 检查十五会拦 unwrap。
 - **压测分级**：新增或改动对外接口、写操作、批量导入导出时必须提供压测脚本和压测报告，脚本放 `test_cases/stress/`，报告放 `test_cases/stress/report.md`；其余情况在 `test_cases/stress/README.md` 写明 '压测：不适用' 及理由。阈值写进脚本由 k6 自动判定。项目存在 `test_cases/` 即检查，`scripts/check.sh` 检查十二会拦。
 - **前端 index 化**：`types` / `store` / `constants` 一律 `index.ts` 做再导出、实体放 `modules/`；`permission` 放 `src/` 下；`src/components` 下的全局组件全部在 `main.ts` 注册。
 - **单一入口**：一项能力对外只暴露一个入口模块，底层实现不许被入口之外的地方直接 import(例如认证只能经由 `composables/useAuth`，不许直接引 `utils/auth`；Controller 不许直接引 Mapper)。受保护关系写在项目根 `.import-boundaries`，`scripts/check.sh` 检查八会拦。绕过入口的调用通常也能跑通，但入口层的缓存、鉴权刷新、错误处理会对它全部失效。

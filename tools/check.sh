@@ -887,7 +887,7 @@ check_import_order() {
 # 压测脚本可识别的扩展名
 STRESS_SCRIPT_REGEX='\.(js|ts|jmx|lua|py)$'
 
-# Rust 内联测试模块的条件编译标记：#[cfg(test)] 与 #[cfg(all(test, ...))] 这类组合写法
+# Rust 内联测试模块的条件编译标记：#[cfg(test)] 与 #[cfg(all(test, ...))] 这类组合写法，检查十五据此区分测试代码
 RUST_INLINE_TEST_REGEX='^[[:space:]]*#\[cfg\(((all|any)\([[:space:]]*)?test[[:space:]]*[,)]'
 
 # 检查十一：测试代码位置(构建工具不强制的语言,测试一律集中到 tests/)
@@ -898,18 +898,12 @@ check_test_location() {
 	local file
 	while IFS= read -r file; do
 
-		# Rust 测试集中放 tests/,src 下出现内联测试模块即违规
-		if [[ "${file}" =~ (^|/)src/.*\.rs$ ]] && [ -f "${file}" ]; then
-			local inline_tests
-			inline_tests=$(grep -nE "${RUST_INLINE_TEST_REGEX}" "${file}" | drop_ignored_lines)
-
-			if [ -n "${inline_tests}" ]; then
-				report "${file} 源码里写了内联测试模块(Rust 测试集中放 tests/,通过公开 API 测试):"
-				echo "${inline_tests}" | sed 's/^/         /'
-			fi
-
-			continue
-		fi
+		# Rust 单元测试按语言惯例写在源码内的 #[cfg(test)] 模块，集成测试放 tests/，均不拦截
+		case "${file}" in
+			*.rs)
+				continue
+				;;
+		esac
 
 		# Go 工具链要求测试与源码同包同目录
 		case "${file}" in
@@ -981,8 +975,6 @@ KOTLIN_COLLECTION_REGEX='\.(stream|parallelStream)\(\)|\bCollectors\.|java\.util
 # Go：函数式集合库与自写的泛型集合辅助函数
 GO_COLLECTION_REGEX='github\.com/samber/lo|^[[:space:]]*func[[:space:]]+(Map|Filter|Reduce|FlatMap|ForEach)[[:space:]]*\['
 
-# Rust：迭代器适配器与闭包回调式集合处理，Option / Result 上的同名方法分不开，一并拦截
-RUST_COLLECTION_REGEX='\.(map|filter|for_each|fold|filter_map|flat_map|reduce|try_fold|try_for_each|scan|inspect|map_while|take_while|skip_while|partition)\('
 
 # 注释行不参与集合写法匹配
 CODE_COMMENT_LINE_REGEX='^[0-9]+:[[:space:]]*(//|\*|/\*)'
@@ -1220,9 +1212,6 @@ check_collection_style() {
 			*.go | go.mod | */go.mod)
 				hits=$(grep -nE "${GO_COLLECTION_REGEX}" "${file}" | grep -vE "${CODE_COMMENT_LINE_REGEX}" | drop_ignored_lines)
 				;;
-			*.rs)
-				hits=$(grep -nE "${RUST_COLLECTION_REGEX}" "${file}" | grep -vE "${CODE_COMMENT_LINE_REGEX}" | drop_ignored_lines)
-				;;
 			*)
 				continue
 				;;
@@ -1243,7 +1232,7 @@ check_python_annotations() {
 	run_python_ast_scan "annotation" "函数缺少类型注解(参数与返回类型都要写，没有返回值写 -> None)"
 }
 
-# 检查十五：Rust 错误处理(非测试代码禁止 .unwrap(),tests/ 与 benches/ 下的测试代码放行)
+# 检查十五：Rust 错误处理(非测试代码禁止 .unwrap(),tests/ 与 benches/ 以及源码中 #[cfg(test)] 之后的测试模块放行)
 # .expect("...") 是否写明了不可能失败的原因无法机器判定，列为手动约定
 check_rust_error_handling() {
 	echo "[15/15] 检查 Rust 错误处理(非测试代码禁止 .unwrap())..."
@@ -1259,8 +1248,14 @@ check_rust_error_handling() {
 			continue
 		fi
 
-		local hits
+		# 内联测试模块按惯例写在文件末尾：第一个 #[cfg(test)] 之后的行视为测试代码
+		local test_start hits
+		test_start=$(grep -nE "${RUST_INLINE_TEST_REGEX}" "${file}" | head -1 | cut -d: -f1)
 		hits=$(grep -nE '\.unwrap\(\)' "${file}" | grep -vE "${CODE_COMMENT_LINE_REGEX}" | drop_ignored_lines)
+
+		if [ -n "${test_start}" ] && [ -n "${hits}" ]; then
+			hits=$(printf '%s\n' "${hits}" | awk -F: -v limit="${test_start}" '$1 < limit')
+		fi
 
 		if [ -n "${hits}" ]; then
 			report "${file} 非测试代码用了 .unwrap()(改用 ? 向上传播错误，确实不可能失败时用 .expect(\"原因\")):"

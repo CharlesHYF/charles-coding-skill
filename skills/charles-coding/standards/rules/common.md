@@ -110,6 +110,7 @@
 > 集合的遍历、过滤、转换、汇总一律写显式循环。推导式、Stream 与集合回调链把多步逻辑压进一个表达式，读的人要在脑子里还原成循环才看得懂，也没法打断点、加日志。
 
 - **写法**：用 `for` 循环逐个处理；不合规的数据用 `continue` 提前跳过；清洗后的值先存进变量再判断，不在条件和结果里重复调用同一个函数
+- **Rust 例外**：迭代器适配器链是 Rust 惯用写法，允许使用，约束见 [rust.md](../languages/rust.md#集合处理写法)
 - **查找类单次调用允许**：只为找出一个元素或判断是否存在时，可用语言自带的单次调用（JS `find` / `findIndex` / `some` / `every` / `includes`，Kotlin `any` / `all` / `first` / `find`），回调只写一个表达式。Python 的 `any()` / `all()` 要配生成器表达式，仍写循环
 - **单独作为参数的 lambda 允许**：排序的 key 与比较器、事件回调不属于集合处理，如 `sorted(orders, key=lambda order: order.created_at)`
 - **嵌套三元一律禁止**：两层以上的条件改写成 `if` / `else`

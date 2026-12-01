@@ -109,7 +109,7 @@ make sync
 | 直接做 | 小改动 | 负责人自己改，交给换模型的验证者独立验证后合并 |
 | 单组员 | 一个组件 | 1 个组员 + 1 个验证者 |
 | 设组长 | 3 个及以上可独立实现的组件 | 组长拆分，组员默认最多 3 个并行，组长整体 review |
-| 多组长 | 多个互相独立的任务 | 每个任务一个组长，合并 `main` 串行排队 |
+| 项目 | 一个大目标（如"做一个电商网站"）或多个任务 | 负责人拆成任务清单（脚手架、数据库设计、各业务模块……）并标明依赖，按依赖调度：前置任务合并 `main` 后才开工后续任务，每个任务一个组长 |
 
 前提：仓库在 GitHub，且 `main` 已配置合并条件 ruleset：
 
@@ -124,7 +124,8 @@ bash ~/charles-coding-skill/tools/team/setup_github.sh <owner/name> --check   # 
 
 ```bash
 python3 tools/team/team.py run    --repo . --task <任务id> --spec <任务说明> [--single]
-python3 tools/team/team.py watch  --repo . --task <任务id>   # 跟踪需要转述的事件
+python3 tools/team/team.py program --repo . --plan program.json   # 项目档：按依赖调度多个任务
+python3 tools/team/team.py watch  --repo . --task <任务id>   # 跟踪需要转述的事件（项目用 --program <项目名>）
 python3 tools/team/team.py status --repo .
 python3 tools/team/team.py stop   --repo . [--task <任务id>]
 python3 tools/team/team.py resume --repo . --task <任务id>
@@ -173,11 +174,11 @@ bash tools/check.sh --changed    # 只查本次改动（老项目与日常迭代
 | 八 | 模块访问边界（单一入口，读项目根 `.import-boundaries`） |
 | 九 | 样式注释（`.css` / `.scss` 与 Vue `<style>` 块内禁止任何注释） |
 | 十 | import 排版（`import type` 不得排在值 import 之前） |
-| 十一 | 测试代码位置（测试集中放所在应用的 `tests/`，不散落在源码目录旁；Rust 源码中不得有内联测试模块） |
+| 十一 | 测试代码位置（测试集中放所在应用的 `tests/`，不散落在源码目录旁；Rust 内联单元测试按惯例放行） |
 | 十二 | 压测脚本和报告（`test_cases/stress/` 下有脚本及非空 `report.md`，或 `README.md` 写明 '压测：不适用' 及理由；项目存在 `test_cases/` 即检查） |
 | 十三 | 集合写法（推导式、Stream、集合回调链、嵌套三元；Python 走语法树识别） |
 | 十四 | Python 函数类型注解（参数与返回类型都要写，没有返回值写 `-> None`） |
-| 十五 | Rust 错误处理（非测试代码禁止 `.unwrap()`，`tests/` 与 `benches/` 放行） |
+| 十五 | Rust 错误处理（非测试代码禁止 `.unwrap()`，`tests/`、`benches/` 与源码末尾的 `#[cfg(test)]` 模块放行） |
 
 豁免分两级：文件级写进 `.checkignore`，行级在注释里加 `check-ignore` 标记。文档里的反例和测试 fixture 用它放行。
 
@@ -223,7 +224,7 @@ PR 合并 main      ->  GitHub ruleset 强制：ci 与 independent-verification 
 | 样式注释 | `.css` / `.scss` 文件与 Vue `<style>` 块内不写任何注释，含文件头；意图由 class 名与自定义属性命名表达 |
 | import 排版 | 顺序为第三方值 import、项目内值 import、全部 type import、常量，组间空一行；type 一律用 `import type` |
 | 元素排版 | 属性各占一行、文本单独占一行、同级元素之间空一行；只有组件自闭合，原生 HTML 标签成对出现；数组相邻元素之间空一行，对象内键值对不空行 |
-| 集合写法 | 集合的遍历、过滤、转换、汇总一律显式循环；禁止推导式、Stream、集合回调链与嵌套三元，JSX 渲染列表时单独一次 `.map` 除外 |
+| 集合写法 | 集合的遍历、过滤、转换、汇总一律显式循环；禁止推导式、Stream、集合回调链与嵌套三元，JSX 渲染列表时单独一次 `.map` 除外，Rust 迭代器链按语言惯例允许 |
 | Python 注解 | 函数的参数与返回类型都要写注解，没有返回值写 `-> None` |
 | 前端结构 | `types` / `store` / `constants` 一律 `index.ts` 再导出、实体放 `modules/`；`permission` 放 `src/` 下；全局组件在 `main.ts` 注册 |
 | 变更闸门 | 动手前先判定变更类型（新功能 / 需求变更 / Bug 修复 / 重构 / 依赖升级），按对应档执行文档与测试要求 |

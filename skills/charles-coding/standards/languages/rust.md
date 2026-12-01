@@ -27,7 +27,7 @@
   │   ├── repository/        # 数据访问（DB/缓存）
   │   ├── model/             # 请求、响应与领域模型
   │   └── error.rs           # 本 crate 的错误类型（thiserror）
-  ├── tests/                 # 集成测试，全部测试代码集中在这里
+  ├── tests/                 # 集成测试；单元测试写在源码末尾的 #[cfg(test)] 模块
   ├── benches/               # 基准测试（按需）
   ├── examples/              # 示例程序（按需）
   ├── Cargo.toml
@@ -94,20 +94,19 @@
 - 一次性、含义自明的数字直接写，如 `0`、`1`、下标、`Duration::from_secs(30)` 这类参数名已说明单位的值
 
 ## 集合处理写法
-> 通用规则见 [common.md](../rules/common.md) 的"集合处理写法"。
+> Rust 是 [common.md](../rules/common.md) "集合处理写法" 的例外：迭代器适配器是语言惯用写法，编译器与 clippy 围绕它优化，强制改成显式循环反而降低可读性，`scripts/check.sh` 检查十三不拦截 Rust。
 
-- 集合的遍历、过滤、转换、汇总一律显式 `for` 循环，不合规的数据用 `continue` 提前跳过
-- **禁止**迭代器适配器链与闭包回调式集合处理：`.map(` `.filter(` `.for_each(` `.fold(` `.filter_map(` `.flat_map(` `.reduce(` `.try_fold(` `.try_for_each(` `.scan(` `.inspect(` `.map_while(` `.take_while(` `.skip_while(` `.partition(`
-- `Option` / `Result` 上的 `.map(` / `.filter(` 与迭代器同名，检查器分不开，同样禁止，改用 `match`、`if let` 或 `?`
-- **允许**：`for item in items.iter()`、`.len()`、`.is_empty()`、`.get()`，以及 `.map_err(` 这类错误转换
-- `scripts/check.sh` 检查十三按行拦截上面的适配器调用，注释行不参与匹配
+- **允许**迭代器适配器链：`.iter().filter(..).map(..).sum()`、`.collect()`、`Option` / `Result` 的 `.map` / `.and_then` 等
+- 一条链只做一件事，超过 3 个适配器或闭包超过一行时拆成具名中间变量或显式 `for` 循环，便于加日志和打断点
+- 闭包里不写有副作用的逻辑（写库、发请求、改外部状态）；有副作用的遍历用 `for` 循环
+- 需要提前返回错误时用 `for` 循环配 `?`，或 `collect::<Result<Vec<_>, _>>()`，不在闭包里吞错误
 
-错误：过滤、转换、汇总挤在一条链里
+推荐：一条链只做一件事
 ```rust
 let total: u64 = orders.iter().filter(|order| order.paid).map(|order| order.amount).sum();
 ```
 
-正确：显式循环，不合规的数据提前跳过
+拆开：步骤多或闭包变长时改为具名变量或显式循环
 ```rust
 let mut total: u64 = 0;
 
@@ -116,6 +115,7 @@ for order in orders.iter() {
         continue;
     }
 
+    tracing::debug!(order_id = order.id, "计入已支付订单");
     total += order.amount;
 }
 ```
@@ -140,9 +140,9 @@ pub fn get_order(order_id: u64) -> Result<Order, OrderError> {
 ```
 
 ## 测试
-- **测试代码集中放 `tests/`**（Cargo 集成测试目录），通过 `lib.rs` 暴露的公开 API 测试
-- **源码中禁止 `#[cfg(test)] mod tests` 内联测试模块**，`scripts/check.sh` 检查十一拦截 `src/` 下的 `#[cfg(test)]`
-- 测试代码里可以用 `.unwrap()` / `.expect()`，失败即测试失败
+- **单元测试按 Rust 惯例写在源码文件末尾的 `#[cfg(test)] mod tests`**，可以测试私有函数
+- **集成测试放 `tests/`**（Cargo 集成测试目录），通过 `lib.rs` 暴露的公开 API 测试
+- 测试代码里可以用 `.unwrap()` / `.expect()`，失败即测试失败；`scripts/check.sh` 检查十五把第一个 `#[cfg(test)]` 之后的代码、`tests/` 与 `benches/` 视为测试代码，内联测试模块因此要放在文件末尾
 - 覆盖率参见全局策略，用 `cargo test` 运行
 
 ## 交付闸门

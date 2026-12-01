@@ -186,6 +186,8 @@ expect_in_file "templates/project-template/eslint.config.js" '"no-nested-ternary
 # 四之三之六、Rust 支持必须同时活在分册、测试分册与脚手架里
 expect_in_file "skills/charles-coding/standards/languages/rust.md" "cargo clippy --all-targets -- -D warnings" "Rust 交付闸门已写入分册"
 expect_in_file "skills/charles-coding/standards/domains/testing.md" "Rust：\`tests/\`" "Rust 测试位置已写入测试分册"
+expect_in_file "skills/charles-coding/standards/languages/rust.md" "#[cfg(test)] mod tests" "Rust 内联单元测试约定已写入分册"
+expect_in_file "skills/charles-coding/standards/rules/common.md" "Rust 例外" "Rust 迭代器链例外已写入通用模块"
 expect_in_file "templates/project-template/.editorconfig" "rs}]" "Rust 缩进已写进脚手架 .editorconfig"
 expect_in_file "templates/project-template/scripts/test.sh" "cargo clippy --all-targets -- -D warnings" "Rust 闸门已写进脚手架 test.sh"
 expect_in_file "templates/project-template/.github/workflows/verify.yml" "hashFiles('Cargo.toml')" "Rust 工具链已写进脚手架 CI"

@@ -1402,7 +1402,7 @@ fi
 rm -rf "${LOOP_DIR}"
 
 # ============================================================
-# 场景十一：Rust 支持(文件头、命名、注释、集合写法、测试位置与 unwrap)
+# 场景十一：Rust 支持(文件头、命名、注释、迭代器链与内联测试放行、unwrap)
 # ============================================================
 echo "=== 场景十一：Rust 支持 ==="
 RUST_GOOD_DIR="$(mktemp -d)"
@@ -1543,7 +1543,7 @@ cat > "${RUST_BAD_DIR}/src/long_doc.rs" <<'EOF'
 pub fn get_order() {}
 EOF
 
-# 违规：迭代器适配器链
+# 合规：迭代器适配器链属于 Rust 惯用写法，放行
 cat > "${RUST_BAD_DIR}/src/chain.rs" <<'EOF'
 // 已支付订单金额汇总
 // 创建日期：2026-12-01
@@ -1554,16 +1554,25 @@ pub fn sum_paid(orders: &[Order]) -> u64 {
 }
 EOF
 
-# 违规：源码里的内联测试模块
+# 合规：源码里的内联单元测试模块，模块内可以 unwrap
 cat > "${RUST_BAD_DIR}/src/inline_test.rs" <<'EOF'
 // 内联测试示例
 // 创建日期：2026-12-01
 // 修改日期：2026-12-01
 
-pub fn get_order() {}
+pub fn parse_amount(text: &str) -> Result<u64, std::num::ParseIntError> {
+    text.parse()
+}
 
 #[cfg(test)]
-mod order_tests {}
+mod order_tests {
+    use super::parse_amount;
+
+    #[test]
+    fn parses_amount() {
+        assert_eq!(parse_amount("12").unwrap(), 12);
+    }
+}
 EOF
 
 # 违规：非测试代码 unwrap
@@ -1584,8 +1593,8 @@ expect_contains "${CHECK_OUTPUT}" "glued.rs 文件头与后续代码之间缺空
 expect_contains "${CHECK_OUTPUT}" "bad_name.rs 存在无意义/口语命名" "检查四:Rust 占位名与口语函数名被拦"
 expect_contains "${CHECK_OUTPUT}" "jargon.rs 注释含隐喻/口语表达" "检查七:Rust 注释黑话被拦"
 expect_contains "${CHECK_OUTPUT}" "long_doc.rs 注释块正文超过" "检查六:Rust 文档注释超长被拦"
-expect_contains "${CHECK_OUTPUT}" "chain.rs 用了流式或集合回调写法" "检查十三:Rust 迭代器适配器链被拦"
-expect_contains "${CHECK_OUTPUT}" "inline_test.rs 源码里写了内联测试模块" "检查十一:Rust 内联测试模块被拦"
+expect_not_contains "${CHECK_OUTPUT}" "chain.rs" "检查十三:Rust 迭代器适配器链放行"
+expect_not_contains "${CHECK_OUTPUT}" "inline_test.rs" "检查十一与十五:Rust 内联测试模块及其中的 unwrap 放行"
 expect_contains "${CHECK_OUTPUT}" "unwrap.rs 非测试代码用了 .unwrap()" "检查十五:Rust 非测试代码 unwrap 被拦"
 
 if [ "${CHECK_EXIT}" -ne 0 ]; then
