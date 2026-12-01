@@ -240,6 +240,13 @@ class EngineFlowTest(unittest.TestCase):
         decisions = (self.box.work / ".charles-coding" / "runs" / "triage" / "decisions.md").read_text(encoding="utf-8")
         self.assertIn("根因", decisions)
 
+    def test_injected_review_finding_goes_to_captain(self) -> None:
+        extra = {"faults": {"_integration_review": ["extra_finding_once|缺少跨组件的端到端测试"]}}
+        proc = self.run_team("inject", [subtask("T1", []), subtask("T2", [])], ["CHANGELOG.md"], extra=extra)
+        self.assertEqual(proc.returncode, 0, proc.stdout[-3000:])
+        self.assertIn("fault_injected", proc.stdout)
+        self.assertEqual(self.box.state_of("inject")["tasks"]["R1-1"]["state"], "MERGED")
+
     def test_program_runs_tasks_in_dependency_order(self) -> None:
         config = self.box.config()
         plan = {
@@ -265,6 +272,32 @@ class EngineFlowTest(unittest.TestCase):
         events = (self.box.work / ".charles-coding" / "programs" / "shop" / "events.jsonl").read_text(encoding="utf-8")
         self.assertLess(events.index("任务 shop-base 已合并 main"), events.index("开始任务 shop-order"))
         self.assertTrue((self.box.work / ".charles-coding" / "programs" / "shop" / "REPORT.md").exists())
+
+    def test_captain_plans_on_latest_main(self) -> None:
+        self.box.plan([subtask("T1", []), subtask("T2", []), subtask("T3", [])], ["CHANGELOG.md"], ["CHANGELOG.md"])
+        config = self.box.config()
+        plan = {
+            "program": "chain", "max_parallel": 1, "mode": "local", "config": str(config),
+            "tasks": [
+                {"id": "chain-base", "title": "基础", "spec": "实现基础模块", "depends_on": [], "mode": "single"},
+                {"id": "chain-team", "title": "后续", "spec": "基于基础模块实现后续功能", "depends_on": ["chain-base"], "mode": "team"},
+            ],
+        }
+        plan_path = self.box.root / "chain.json"
+        plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        proc = self.box.team("program", "--repo", ".", "--plan", str(plan_path))
+        self.assertEqual(proc.returncode, 0, proc.stdout[-3000:])
+        saw = (self.box.state / "captain-saw.txt").read_text(encoding="utf-8")
+        self.assertIn("chain_base_1.py", saw, "组长拆计划时应看到前置任务已合并进 main 的代码")
+
+    def test_reset_clears_run_and_branches(self) -> None:
+        proc = self.run_team("resettable", [subtask("T1", [])], ["CHANGELOG.md"], scenario="no_commit_T1", extra={"faults": {"T1": ["ci_fail_always"]}})
+        self.assertEqual(proc.returncode, 3)
+        reset = self.box.team("reset", "--repo", ".", "--task", "resettable")
+        self.assertEqual(reset.returncode, 0, reset.stdout + reset.stderr)
+        self.assertFalse((self.box.work / ".charles-coding" / "runs" / "resettable").exists())
+        self.assertEqual(sh(self.box.work, "git branch --list 'agents/feature/resettable*'"), "")
+        self.assertEqual(sh(self.box.remote, "git branch --list 'agents/feature/resettable*'"), "")
 
     def test_program_rejects_cycle(self) -> None:
         plan = {"program": "loop", "tasks": [
