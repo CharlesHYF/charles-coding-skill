@@ -130,6 +130,27 @@ PLAN_SCHEMA: dict[str, Any] = {
     "required": ["tasks", "shared_files", "union_files", "decisions"],
 }
 
+TRIAGE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "tasks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "files": {"type": "array", "items": {"type": "string"}},
+                    "spec": {"type": "string"},
+                    "acceptance": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["title", "files", "spec", "acceptance"],
+            },
+        },
+        "decisions": PLAN_SCHEMA["properties"]["decisions"],
+    },
+    "required": ["tasks", "decisions"],
+}
+
 
 class RepoGitLock:
     """
@@ -1128,7 +1149,65 @@ class Run:
             self.block("集成分支整体 review", f"已修复 {rounds} 轮仍有 blocking 问题", json.dumps(outcome["blocking"], ensure_ascii=False, indent=1))
             return "blocked"
         self.state["review_rounds"] = rounds + 1
-        self.add_fix_task(f"R{rounds + 1}", "修复整体 review 问题", outcome["blocking"])
+        return self.route_failure(f"R{rounds + 1}", "整体 review 发现的问题", outcome["blocking"])
+
+    def route_failure(self, prefix: str, title: str, findings: list[dict[str, Any]], sync_ref: str = "") -> str:
+        """
+        合并 main 阶段的失败：团队模式交给组长分析并派修复子任务，单组员模式直接退回组员
+        组长判断为环境问题、不派任务时返回 blocked，交给负责人
+        """
+        if self.config["single"]:
+            self.add_fix_task(prefix, title, findings, sync_ref)
+            return "fix"
+        lines: list[str] = []
+        for finding in findings:
+            lines.append(f"- {finding.get('file', '')}:{finding.get('line', '')} {finding['description']}\n  证据：{finding.get('evidence', '')}")
+        sha = support.git(self.integration_wt, "rev-parse", "HEAD")
+        base = support.git(self.repo, "merge-base", f"{self.config['remote']}/{self.config['base_branch']}", sha)
+        prompt = support.render(
+            "captain-triage.md", sha=sha, base=base, source=title, findings="\n".join(lines),
+            plan_doc=self.config["plan_doc"] or "（无独立方案文档，以任务说明为准）", ci_command=self.config["ci_command"], hard_rules=support.hard_rules(),
+        ) + f"\n\n## 任务说明\n{self.task_text()}\n"
+        triage_wt = self.wt_root / f"_triage-{prefix}"
+        self.add_worktree(triage_wt, sha, detach=True)
+        try:
+            result = self.run_agent("captain", f"triage-{prefix}", prompt, triage_wt, TRIAGE_SCHEMA)
+        finally:
+            self.remove_worktree(triage_wt)
+        plan = result.get("structured") if result["ok"] else None
+        if plan is None:
+            self.event("triage_fallback", source=title, status=result["status"])
+            self.add_fix_task(prefix, title, findings, sync_ref)
+            return "fix"
+        decisions = self.state.setdefault("decisions", [])
+        for decision in plan.get("decisions", []):
+            decisions.append(decision)
+        self.write_decisions()
+        if not plan["tasks"]:
+            self.block(title, "组长判断不是代码能修复的问题，交给负责人处理", json.dumps(plan.get("decisions", []), ensure_ascii=False, indent=1))
+            return "blocked"
+        previous = ""
+        index = 0
+        for item in plan["tasks"]:
+            index += 1
+            subtask_id = f"{prefix}-{index}"
+            spec = item["spec"]
+            self.install_plan({
+                "tasks": [{
+                    "id": subtask_id, "title": item["title"], "files": item["files"] or ["*"], "depends_on": [previous] if previous else [],
+                    "change_type": "bugfix", "spec": spec, "acceptance": item["acceptance"],
+                }],
+                "shared_files": [], "union_files": [], "decisions": [],
+            }, start_index=len(self.state["tasks"]) + 1)
+            task = self.state["tasks"][subtask_id]
+            if not previous:
+                task["state"] = "READY"
+                if sync_ref:
+                    task["sync_ref"] = sync_ref
+                    task["pending_sync"] = f"合并最新 {sync_ref}"
+            previous = subtask_id
+        self.save()
+        self.event("triage_done", source=title, subtasks=index)
         return "fix"
 
     def add_fix_task(self, subtask_id: str, title: str, findings: list[dict[str, Any]], sync_ref: str = "") -> None:
@@ -1213,13 +1292,11 @@ class Run:
             if count > self.config["retries"]["conflict"]:
                 self.block("同步 main", f"与 main 冲突，修复 {count - 1} 次后仍冲突", conflicted)
                 return "blocked"
-            self.add_fix_task(f"S{count}", "合并最新 main 并解决冲突", [{"file": "", "description": f"集成分支与最新 main 冲突：{conflicted}", "evidence": "git merge 冲突"}], sync_ref=remote_main)
-            return "fix"
+            return self.route_failure(f"S{count}", "同步最新 main 时冲突", [{"file": "", "description": f"集成分支与最新 main 冲突：{conflicted}", "evidence": "git merge 冲突"}], sync_ref=remote_main)
         ci = self.run_ci(self.integration_wt)
         if ci.returncode != 0:
             support.run_cmd(["git", "reset", "--hard", "HEAD~1"], self.integration_wt)
-            self.add_fix_task(f"S{self.state.get('main_sync_fix', 0) + 1}", "合并最新 main 后修复 CI", [{"file": "", "description": "合并最新 main 后 CI 失败", "evidence": support.tail(ci.stdout + ci.stderr, 30)}], sync_ref=remote_main)
-            return "fix"
+            return self.route_failure(f"S{self.state.get('main_sync_fix', 0) + 1}", "同步最新 main 后 CI 失败", [{"file": "", "description": "合并最新 main 后 CI 失败", "evidence": support.tail(ci.stdout + ci.stderr, 30)}], sync_ref=remote_main)
         self.event("main_synced", sha=support.git(self.integration_wt, "rev-parse", "HEAD")[:8])
         return "ok"
 
@@ -1251,8 +1328,8 @@ class Run:
             self.block("PR 审查", "PR 审查不通过次数超过上限", json.dumps(outcome["blocking"], ensure_ascii=False, indent=1))
             return {"verdict": "blocked"}
         self.state["pr_review_fail"] = failures + 1
-        self.add_fix_task(f"P{failures + 1}", "修复 PR 审查问题", outcome["blocking"])
-        return {"verdict": "fix"}
+        routed = self.route_failure(f"P{failures + 1}", "PR 审查不通过", outcome["blocking"])
+        return {"verdict": routed}
 
     def pr_stage(self) -> str:
         """
@@ -1361,6 +1438,18 @@ class Run:
             time.sleep(10)
         return {"_": "timeout"}
 
+    def failed_ci_log(self, sha: str) -> str:
+        """
+        取该提交上失败的 ci 运行日志末尾，供组长分析
+        """
+        listed = support.run_cmd(["gh", "run", "list", "-R", self.config["github_repo"], "--commit", sha, "--json", "databaseId,conclusion", "--limit", "10"], self.repo)
+        runs = json.loads(listed.stdout or "[]") if listed.returncode == 0 else []
+        for run in runs:
+            if run.get("conclusion") == "failure":
+                log = support.run_cmd(["gh", "run", "view", str(run["databaseId"]), "-R", self.config["github_repo"], "--log-failed"], self.repo)
+                return support.tail(log.stdout, 80)
+        return listed.stdout[-1500:]
+
     def rerun_pr_verification(self, sha: str) -> str:
         """
         证据推送后重跑该提交上 pull_request 事件触发的 independent-verification
@@ -1431,9 +1520,7 @@ class Run:
                 self.block("PR CI", f"PR CI 失败次数超过上限：{checks}", "")
                 return "blocked"
             self.state["pr_ci_fail"] = failures + 1
-            log = support.run_cmd(["gh", "run", "list", "-R", self.config["github_repo"], "--commit", sha, "--json", "databaseId,conclusion,name"], self.repo).stdout
-            self.add_fix_task(f"C{failures + 1}", "修复 PR CI 失败", [{"file": "", "description": f"PR CI 结果 {checks}", "evidence": log[-1500:]}])
-            return "fix"
+            return self.route_failure(f"C{failures + 1}", "PR CI 失败", [{"file": "", "description": f"PR CI 结果 {checks}", "evidence": self.failed_ci_log(sha)}])
         review = self.pr_review()
         if review["verdict"] != "pass":
             return review["verdict"]

@@ -381,6 +381,7 @@ check_placeholders "verifier.md" hard_rules sha base files rebuttal
 check_placeholders "reviewer.md" hard_rules sha base
 check_placeholders "captain-plan.md" task plan_doc min_tasks max_tasks
 check_placeholders "captain-review.md" hard_rules sha base shared_files
+check_placeholders "captain-triage.md" hard_rules sha base source findings ci_command
 
 # 引擎内联的红线取自 SKILL.md 的"交付红线"一节，标题改名会让组员拿不到红线
 expect_in_file "skills/charles-coding/SKILL.md" "## 交付红线" "SKILL.md 保留引擎读取的交付红线标题"

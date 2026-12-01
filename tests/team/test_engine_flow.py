@@ -186,13 +186,17 @@ class EngineFlowTest(unittest.TestCase):
         self.assertIn("环境类失败", blocked)
 
     def test_stuck_agent_exhausts_and_blocks(self) -> None:
-        plan = self.box.plan([subtask("T1", [])], [], [])
+        plan = self.box.plan([subtask("T1", [])], ["CHANGELOG.md"], [])
         config = self.box.config({"timeouts_s": {"captain": 30, "coder": 2, "verifier": 30, "reviewer": 30}})
         proc = self.box.team("run", "--repo", ".", "--task", "stuck", "--mode", "local", "--preset-plan", str(plan), "--config", str(config), sleep="5")
         self.assertEqual(proc.returncode, 3, proc.stdout[-2000:])
         task = self.box.state_of("stuck")["tasks"]["T1"]
         self.assertEqual(task["counters"]["stuck"], 2)
         self.assertEqual(task["state"], "BLOCKED")
+        resumed = self.box.team("resume", "--repo", ".", "--task", "stuck", "--note", "先只实现函数本身")
+        self.assertEqual(resumed.returncode, 0, resumed.stdout[-2000:])
+        self.assertTrue((self.box.state / "note-T1.seen").exists())
+        self.assertEqual(self.box.state_of("stuck")["run_state"], "DONE")
 
     def test_stop_and_resume(self) -> None:
         plan = self.box.plan([subtask("T1", []), subtask("T2", ["T1"])], ["CHANGELOG.md"], ["CHANGELOG.md"])
@@ -225,6 +229,16 @@ class EngineFlowTest(unittest.TestCase):
         proc = subprocess.run(["git", "push", "origin", "HEAD:main"], cwd=self.box.work, capture_output=True, text=True)
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("未经验证的直接推送", proc.stderr)
+
+    def test_review_failure_goes_to_captain_triage(self) -> None:
+        proc = self.run_team("triage", [subtask("T1", []), subtask("T2", [])], ["CHANGELOG.md"], scenario="review_fail_captain")
+        self.assertEqual(proc.returncode, 0, proc.stdout[-3000:])
+        self.assertIn("triage_done", proc.stdout)
+        state = self.box.state_of("triage")
+        self.assertEqual(state["tasks"]["R1-1"]["state"], "MERGED")
+        self.assertEqual(state["run_state"], "DONE")
+        decisions = (self.box.work / ".charles-coding" / "runs" / "triage" / "decisions.md").read_text(encoding="utf-8")
+        self.assertIn("根因", decisions)
 
     def test_program_runs_tasks_in_dependency_order(self) -> None:
         config = self.box.config()
