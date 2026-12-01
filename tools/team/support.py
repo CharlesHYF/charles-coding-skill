@@ -184,6 +184,45 @@ def language_rules(files: list[str]) -> str:
     return "\n\n".join(parts)
 
 
+GRAPH_TOOLS = TEAM_DIR.parent / "graph"
+DOC_KEYWORDS = ("文档", "README", "图", "drawio", "ASCII", "docs/")
+
+
+def graph_skill_dir() -> pathlib.Path:
+    """
+    charles-coding-graph 与 charles-coding 是同级目录（安装后与开发仓里都一样）
+    """
+    return skill_dir().parent / "charles-coding-graph"
+
+
+def needs_doc_rules(files: list[str], spec: str) -> bool:
+    """
+    子任务是否涉及文档与图：改 Markdown、drawio、PNG，或文件范围不限，或说明里提到文档与图
+    """
+    for path in files:
+        if path == "*" or path.endswith((".md", ".drawio", ".png")) or path.startswith("docs/"):
+            return True
+    for keyword in DOC_KEYWORDS:
+        if keyword in spec:
+            return True
+    return False
+
+
+def doc_rules(files: list[str], spec: str) -> str:
+    """
+    涉及文档与图的子任务内联文档规范与画图规范原文，工具路径替换为本机绝对路径
+    """
+    if not needs_doc_rules(files, spec):
+        return "（本子任务不涉及文档与图）"
+    parts = [(skill_dir() / "standards" / "domains" / "docs-markdown.md").read_text(encoding="utf-8")]
+    graph_dir = graph_skill_dir()
+    for name in ("SKILL.md", "references/ascii.md", "references/drawio.md"):
+        path = graph_dir / name
+        if path.is_file():
+            parts.append(path.read_text(encoding="utf-8").replace("<skill 目录>/tools/graph", str(GRAPH_TOOLS)))
+    return "\n\n".join(parts)
+
+
 def playbook(change_type: str) -> str:
     """
     返回变更类型对应的 playbook 原文

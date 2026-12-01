@@ -123,6 +123,8 @@ bash ~/charles-coding-skill/tools/team/setup_github.sh <owner/name> --check   # 
 
 免费账号的私有仓库不能使用 ruleset，此时负责人只开 PR、不合并 `main`。
 
+文档与图随任务交付，不需要单独提：负责人拆任务时写明要同步的文档；组长为新增模块、对外接口、架构或流程变化安排"文档与图"子任务；组员按画图规范更新模块文档（ASCII 图）与 README（drawio 导出的 PNG）；引擎在 CI 闸门里校验 ASCII 对齐、`.drawio` 结构，要求同名 PNG 一起提交，并在线渲染核对标签（需要本机有 Chromium 内核浏览器并能联网，不满足时只记录、不阻塞）；组长整体 review 把文档缺失或过期列为 blocking。
+
 引擎命令（负责人会替你执行，也可以手动用）：
 
 ```bash

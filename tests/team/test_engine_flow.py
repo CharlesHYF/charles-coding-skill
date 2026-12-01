@@ -81,7 +81,8 @@ class Sandbox:
         """
         假 Agent 的环境变量
         """
-        env = dict(os.environ, FAKE_STATE_DIR=str(self.state), FAKE_SCENARIO=scenario, FAKE_PLAN=str(self.root / "plan.json"))
+        env = dict(os.environ, FAKE_STATE_DIR=str(self.state), FAKE_SCENARIO=scenario, FAKE_PLAN=str(self.root / "plan.json"),
+                   FAKE_DRAWIO=str(ROOT / "tests" / "graph" / "fixtures" / "good.drawio"))
         if sleep:
             env["FAKE_SLEEP"] = sleep
         return env
@@ -304,6 +305,24 @@ class EngineFlowTest(unittest.TestCase):
         self.assertFalse((self.box.work / ".charles-coding" / "runs" / "resettable").exists())
         self.assertEqual(sh(self.box.work, "git branch --list 'feature/resettable' 'agents/feature/resettable-*'"), "")
         self.assertEqual(sh(self.box.remote, "git branch --list 'feature/resettable' 'agents/feature/resettable-*'"), "")
+
+    def test_misaligned_ascii_diagram_fails_ci_gate(self) -> None:
+        task = subtask("T1", [])
+        task["files"].append("docs/*")
+        proc = self.run_team("ascii", [task], ["CHANGELOG.md"], scenario="bad_ascii_T1", stop_after="tasks")
+        self.assertEqual(proc.returncode, 0, proc.stdout[-2000:])
+        state = self.box.state_of("ascii")["tasks"]["T1"]
+        self.assertEqual(state["counters"]["ci_fail"], 1)
+        self.assertEqual(state["state"], "MERGED")
+
+    def test_drawio_without_png_fails_ci_gate(self) -> None:
+        task = subtask("T1", [])
+        task["files"].append("docs/*")
+        proc = self.run_team("drawio", [task], ["CHANGELOG.md"], scenario="drawio_T1", extra={"graph_export_check": False}, stop_after="tasks")
+        self.assertEqual(proc.returncode, 0, proc.stdout[-2000:])
+        state = self.box.state_of("drawio")["tasks"]["T1"]
+        self.assertEqual(state["counters"]["ci_fail"], 1)
+        self.assertEqual(state["state"], "MERGED")
 
     def test_program_rejects_cycle(self) -> None:
         plan = {"program": "loop", "tasks": [

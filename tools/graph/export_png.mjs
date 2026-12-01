@@ -9,11 +9,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 
+// 只支持 Chromium 内核浏览器（导出依赖 Chrome DevTools Protocol），按顺序取第一个存在的
 const CHROME_CANDIDATES = [
 	process.env.CHROME_PATH || "",
 	"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+	"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+	"/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
 	"/Applications/Chromium.app/Contents/MacOS/Chromium",
 	"/usr/bin/google-chrome",
+	"/usr/bin/microsoft-edge",
+	"/usr/bin/brave-browser",
 	"/usr/bin/chromium",
 	"/usr/bin/chromium-browser",
 ];
@@ -83,7 +88,7 @@ function findChrome() {
 		}
 	}
 
-	throw new Error("没有找到 Chrome 或 Chromium，可用 CHROME_PATH 指定可执行文件");
+	throw new Error("没有找到 Chromium 内核浏览器（Chrome、Edge、Brave、Chromium），可用 CHROME_PATH 指定可执行文件");
 }
 
 function sleep(ms) {

@@ -115,6 +115,17 @@ def act_coder(prompt: str) -> None:
                 f"class ValueTest(unittest.TestCase):\n    def test_value(self) -> None:\n        self.assertGreater(value_{module_name}(), 0)\n",
                 encoding="utf-8",
             )
+    if f"bad_ascii_{subtask}" in scenario():
+        docs = pathlib.Path("docs")
+        docs.mkdir(exist_ok=True)
+        width = "-" * (6 if attempt == 1 else 8)
+        (docs / f"{module_name}.md").write_text(f"# 图\n\n```ascii\n+{width}+\n| 负责人 |\n+{width}+\n```\n", encoding="utf-8")
+    if f"drawio_{subtask}" in scenario():
+        diagrams = pathlib.Path("docs/diagrams")
+        diagrams.mkdir(parents=True, exist_ok=True)
+        (diagrams / f"{module_name}.drawio").write_text(pathlib.Path(os.environ["FAKE_DRAWIO"]).read_text(encoding="utf-8"), encoding="utf-8")
+        if attempt > 1:
+            (diagrams / f"{module_name}.png").write_bytes(b"\x89PNG fake")
     changelog = pathlib.Path("CHANGELOG.md")
     changelog.write_text(changelog.read_text(encoding="utf-8") + f"- 新增 {subtask}\n", encoding="utf-8")
     git("add", "-A")

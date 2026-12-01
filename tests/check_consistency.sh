@@ -377,7 +377,7 @@ check_placeholders() {
 	done
 }
 
-check_placeholders "coder.md" hard_rules language_rules playbook files shared_files ci_command extra
+check_placeholders "coder.md" hard_rules language_rules playbook doc_rules files shared_files ci_command extra
 check_placeholders "verifier.md" hard_rules sha base files rebuttal
 check_placeholders "reviewer.md" hard_rules sha base
 check_placeholders "captain-plan.md" task plan_doc min_tasks max_tasks
