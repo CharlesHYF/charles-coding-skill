@@ -17,40 +17,10 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import engine  # noqa: E402
+import program  # noqa: E402
 import support  # noqa: E402
 
 TASK_ID_PATTERN = "^[a-z0-9][a-z0-9-]{1,48}$"
-
-
-def describe(event: dict[str, Any]) -> str:
-    """
-    把引擎事件翻译成对用户有意义的一句话，不需要转述的事件返回空串
-    """
-    kind = event["kind"]
-    task = event.get("task", "")
-    if kind == "plan_installed":
-        return f"[{task}] 计划完成：{len(event['subtasks'])} 个子任务 {', '.join(event['subtasks'])}"
-    if kind == "task_state":
-        target = event["to"]
-        subtask = event["subtask"]
-        if target == "MERGED":
-            return f"[{task}] 子任务 {subtask} 已通过独立验证并合并到集成分支"
-        if target == "BLOCKED":
-            return f"[{task}] 子任务 {subtask} 停下：{event['reason']}"
-        if target == "CODING" and "verify_fail" in event.get("reason", ""):
-            return f"[{task}] 子任务 {subtask} 独立验证未通过，组员修复中"
-        return ""
-    if kind == "merge_conflict":
-        return f"[{task}] 子任务 {event['subtask']} 合并冲突（{event['files']}），组员解决中"
-    if kind == "waiting_main_lock":
-        return f"[{task}] 其他任务正在合并 main，排队等待"
-    if kind == "pr_opened":
-        return f"[{task}] 已开 PR #{event['pr']}：{event.get('url', '')}"
-    if kind == "blocked":
-        return f"[{task}] 运行停下：{event['where']}，{event['reason']}（详情见 BLOCKED.md）"
-    if kind == "run_state" and event["to"] in engine.RUN_TERMINAL:
-        return f"[{task}] 运行结束：{event['to']} {event.get('reason', '')}"
-    return ""
 
 
 def runs_root(repo: pathlib.Path) -> pathlib.Path:
@@ -98,6 +68,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
     repo = pathlib.Path(args.repo).resolve()
     run = engine.Run(repo, args.task)
     (run.run_dir / "STOP").unlink(missing_ok=True)
+    (repo / support.STATE_DIR_NAME / "STOP").unlink(missing_ok=True)
     (run.run_dir / "BLOCKED.md").unlink(missing_ok=True)
     run.load()
     for task in run.state.get("tasks", {}).values():
@@ -141,11 +112,13 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_watch(args: argparse.Namespace) -> int:
     """
-    跟踪事件，只输出需要转述给用户的事件，运行结束后退出
+    跟踪事件，只输出需要转述给用户的事件，运行或项目结束后退出
     """
     repo = pathlib.Path(args.repo).resolve()
-    run_dir = runs_root(repo) / args.task
-    events_path = run_dir / "events.jsonl"
+    if args.program:
+        events_path = repo / support.STATE_DIR_NAME / "programs" / args.program / "events.jsonl"
+    else:
+        events_path = runs_root(repo) / args.task / "events.jsonl"
     offset = 0
     deadline = time.time() + args.timeout if args.timeout else None
     while True:
@@ -154,11 +127,13 @@ def cmd_watch(args: argparse.Namespace) -> int:
                 handle.seek(offset)
                 for line in handle:
                     event = json.loads(line)
-                    message = describe(event)
+                    message = program.describe(event)
                     if message:
                         sys.stdout.write(message + "\n")
                         sys.stdout.flush()
-                    if event["kind"] == "run_state" and event["to"] in engine.RUN_TERMINAL:
+                    if not args.program and event["kind"] == "run_state" and event["to"] in engine.RUN_TERMINAL:
+                        return engine.EXIT_DONE
+                    if args.program and event["kind"] == "program" and event["message"].startswith("项目结束"):
                         return engine.EXIT_DONE
                 offset = handle.tell()
         if deadline is not None and time.time() > deadline:
@@ -226,6 +201,33 @@ def cmd_revert(args: argparse.Namespace) -> int:
     return engine.EXIT_DONE if run.revert(args.sha, args.reason) == "reverted" else engine.EXIT_BLOCKED
 
 
+def cmd_program(args: argparse.Namespace) -> int:
+    """
+    按负责人拆好的任务清单调度多个任务运行：前置任务合并 main 后才开工后续任务
+    """
+    repo = pathlib.Path(args.repo).resolve()
+    plan = json.loads(pathlib.Path(args.plan).read_text(encoding="utf-8"))
+    problems = program.validate_program(plan)
+    if problems:
+        sys.stderr.write("[NG] 任务清单不合法：\n- " + "\n- ".join(problems) + "\n")
+        return engine.EXIT_CONFIG
+    runner = program.Program(repo, plan)
+    # 重新执行 program 即表示继续：清除上次喊停留下的标记
+    (runner.dir / "STOP").unlink(missing_ok=True)
+    (repo / support.STATE_DIR_NAME / "STOP").unlink(missing_ok=True)
+
+    def on_signal(signum: int, _frame: Any) -> None:
+        """
+        项目调度被终止时先让全部任务运行停下
+        """
+        runner.stop_all()
+        raise SystemExit(engine.EXIT_STOPPED)
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+    return runner.run()
+
+
 def cmd_clean(args: argparse.Namespace) -> int:
     """
     清理已结束运行的 worktree，保留运行目录中的日志与报告
@@ -288,9 +290,13 @@ def build_parser() -> argparse.ArgumentParser:
         command = sub.add_parser(name)
         command.add_argument("--repo", required=True)
         command.add_argument("--task", default="")
+    program_cmd = sub.add_parser("program")
+    program_cmd.add_argument("--repo", required=True)
+    program_cmd.add_argument("--plan", required=True, help="负责人拆好的任务清单 JSON")
     watch = sub.add_parser("watch")
     watch.add_argument("--repo", required=True)
-    watch.add_argument("--task", required=True)
+    watch.add_argument("--task", default="")
+    watch.add_argument("--program", default="", help="跟踪整个项目而不是单个任务")
     watch.add_argument("--timeout", type=int, default=0, help="最长跟踪秒数，0 表示直到运行结束")
     revert = sub.add_parser("revert")
     revert.add_argument("--repo", required=True)
@@ -310,7 +316,7 @@ def main() -> int:
         return engine.EXIT_CONFIG
     handlers = {
         "run": cmd_run, "resume": cmd_resume, "status": cmd_status, "watch": cmd_watch, "stop": cmd_stop,
-        "abort": cmd_abort, "ship": cmd_ship, "revert": cmd_revert, "clean": cmd_clean,
+        "abort": cmd_abort, "ship": cmd_ship, "revert": cmd_revert, "clean": cmd_clean, "program": cmd_program,
     }
     return handlers[args.cmd](args)
 

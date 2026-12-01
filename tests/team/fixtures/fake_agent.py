@@ -95,6 +95,10 @@ def act_coder(prompt: str) -> None:
             files.append(item.strip())
     module_name = subtask.lower()
     if files == ["*"] or not files:
+        # 单组员模式没有独占文件：按分支名生成模块名，项目里多个任务互不重名
+        branch = re.search(r"分支 (\S+?)。", prompt)
+        if branch:
+            module_name = re.sub(r"[^a-z0-9]", "_", branch.group(1).rsplit("/", 1)[-1])
         files = [f"pkg/{module_name}.py", f"tests/test_{module_name}.py"]
     for name in files:
         path = pathlib.Path(name)

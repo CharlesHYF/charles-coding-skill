@@ -226,6 +226,43 @@ class EngineFlowTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("未经验证的直接推送", proc.stderr)
 
+    def test_program_runs_tasks_in_dependency_order(self) -> None:
+        config = self.box.config()
+        plan = {
+            "program": "shop", "title": "演示项目", "max_parallel": 2, "mode": "local", "config": str(config),
+            "tasks": [
+                {"id": "shop-base", "title": "基础", "spec": "实现基础模块", "depends_on": [], "mode": "single"},
+                {"id": "shop-order", "title": "订单", "spec": "实现订单模块", "depends_on": ["shop-base"], "mode": "single"},
+                {"id": "shop-cart", "title": "购物车", "spec": "实现购物车模块", "depends_on": ["shop-base"], "mode": "single"},
+            ],
+        }
+        plan_path = self.box.root / "program.json"
+        plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        proc = self.box.team("program", "--repo", ".", "--plan", str(plan_path))
+        self.assertEqual(proc.returncode, 0, proc.stdout[-3000:] + proc.stderr[-1000:])
+        state = json.loads((self.box.work / ".charles-coding" / "programs" / "shop" / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["program_state"], "DONE")
+        for entry in state["tasks"].values():
+            self.assertEqual(entry["status"], "done")
+        log = sh(self.box.remote, "git log --format=%s main")
+        self.assertIn("feat(shop-base)", log)
+        self.assertIn("feat(shop-order)", log)
+        self.assertIn("feat(shop-cart)", log)
+        events = (self.box.work / ".charles-coding" / "programs" / "shop" / "events.jsonl").read_text(encoding="utf-8")
+        self.assertLess(events.index("任务 shop-base 已合并 main"), events.index("开始任务 shop-order"))
+        self.assertTrue((self.box.work / ".charles-coding" / "programs" / "shop" / "REPORT.md").exists())
+
+    def test_program_rejects_cycle(self) -> None:
+        plan = {"program": "loop", "tasks": [
+            {"id": "a-task", "spec": "x", "depends_on": ["b-task"]},
+            {"id": "b-task", "spec": "y", "depends_on": ["a-task"]},
+        ]}
+        plan_path = self.box.root / "loop.json"
+        plan_path.write_text(json.dumps(plan), encoding="utf-8")
+        proc = self.box.team("program", "--repo", ".", "--plan", str(plan_path))
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("任务依赖存在环", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

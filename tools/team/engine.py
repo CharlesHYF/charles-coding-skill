@@ -1112,7 +1112,7 @@ class Run:
         rounds = self.state.setdefault("review_rounds", 0)
         self.set_run_state("INTEGRATION_REVIEW", f"第 {rounds + 1} 轮")
         sha = support.git(self.integration_wt, "rev-parse", "HEAD")
-        base = support.git(self.repo, "merge-base", self.config["base_branch"], sha)
+        base = support.git(self.repo, "merge-base", f"{self.config['remote']}/{self.config['base_branch']}", sha)
         prompt = support.render(
             "captain-review.md", sha=sha, plan_doc=self.config["plan_doc"] or "（无独立方案文档）", base=base,
             ci_command=self.config["ci_command"], shared_files=", ".join(self.state["shared_files"]) or "无", hard_rules=support.hard_rules(),
@@ -1695,7 +1695,9 @@ class Run:
             self.write_report()
             return EXIT_BLOCKED
         if not self.integration_wt.exists():
-            self.add_worktree(self.integration_wt, self.config["base_branch"], branch=self.integration_branch)
+            # 从远端最新 main 开集成分支：多任务按依赖串行时，前置任务刚合并的内容在本地 main 上还没有
+            support.git(self.repo, "fetch", self.config["remote"])
+            self.add_worktree(self.integration_wt, f"{self.config['remote']}/{self.config['base_branch']}", branch=self.integration_branch)
         return self.drive_run()
 
     def drive_run(self) -> int:

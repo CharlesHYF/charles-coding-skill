@@ -27,7 +27,7 @@ metadata:
    | 直接做 | 小改动，一个文件或一个函数 | 自己按 playbook 改，提交到 `agents/feature/<描述>`，`team.py ship` 交给验证者并合并 |
    | 单组员 | 一个组件 | `team.py run --single`：1 个组员 + 1 个验证者 |
    | 设组长 | 3 个及以上可独立实现的组件 | `team.py run`：组长拆分，组员默认最多 3 个并行 |
-   | 多组长 | 多个互相独立的任务 | 每个任务一次 `team.py run`，main 的合并由引擎串行排队 |
+   | 项目 | 一个大目标或多个任务 | 你把目标拆成任务清单，`team.py program` 按依赖调度，每个任务一个组长或组员，main 的合并串行排队 |
 
 4. **启动并盯进度**：引擎在后台运行，用 `team.py watch` 跟踪，把关键事件一句话转述给用户
 5. **处理停下与汇报**：读 `BLOCKED.md` 处理停下；完成后读 `REPORT.md`，按 [汇报规范](standards/rules/reporting.md) 交付
@@ -66,11 +66,11 @@ metadata:
 6. **对外提供 HTTP/RPC 接口且有持久化的服务强制三层架构**：Controller -> Service -> Repository，禁止跨层调用；CLI、定时任务、数据处理脚本豁免
 7. **注释块正文不超过 3 行**，一条注释一行写完，不把一句话折断换行
 8. **AI 代码只提交到 `agents/feature/*`**，禁止任何 AI 联合署名，禁止直接推主干；AI 可以审查与合并（含经 PR 合并到 `main`），但必须满足 [合并条件](standards/rules/git.md#合并条件)：CI 全绿、非作者且换模型的独立验证附实跑证据、GitHub ruleset 强制；**一个任务交付时整理为一个 commit**
-9. **交付前 `make verify` 全绿**（规范校验 + 测试），未实跑不得声称通过；测试代码放各生态标准测试位置（构建工具不强制的语言集中放所在应用的 `tests/`）；新增或改动对外接口、写操作、批量导入导出时必须提供压测脚本和压测报告（`test_cases/stress/report.md`）；其余情况在 `test_cases/stress/README.md` 写明 '压测：不适用' 及理由
+9. **交付前 `make verify` 全绿**（规范校验 + 测试），未实跑不得声称通过；测试代码放各生态标准测试位置（构建工具不强制的语言集中放所在应用的 `tests/`，Rust 单元测试按惯例写在源码 `#[cfg(test)]` 模块）；新增或改动对外接口、写操作、批量导入导出时必须提供压测脚本和压测报告（`test_cases/stress/report.md`）；其余情况在 `test_cases/stress/README.md` 写明 '压测：不适用' 及理由
 10. **动手前先判定变更类型**，按 [流程规范](standards/rules/process.md) 的闸门表执行对应要求；项目没有 CI 且 `AGENTS.md` 未记录过决定时，先问用户是否需要 CI，一个项目只问一次
 11. **样式里不写任何注释**（`.css` / `.scss` 与 Vue `<style>` 块，含文件头）；**import 顺序**为值 import 在前、`import type` 在后
 12. **元素多行书写**：属性各占一行、文本单独占一行、同级元素之间空一行；只有组件自闭合，原生 HTML 标签成对出现
-13. **集合处理一律显式循环**：禁止推导式、Stream、集合回调链与嵌套三元，JSX 渲染列表时单独一次 `.map` 除外；Python 函数的参数与返回类型都要写注解。细则见 [common](standards/rules/common.md) 的"集合处理写法"
+13. **集合处理一律显式循环**：禁止推导式、Stream、集合回调链与嵌套三元，JSX 渲染列表时单独一次 `.map` 除外，Rust 迭代器链按语言惯例允许；Python 函数的参数与返回类型都要写注解。细则见 [common](standards/rules/common.md) 的"集合处理写法"
 14. 完成任务或子任务时按 [reporting](standards/rules/reporting.md) 汇报，状态词只用固定的 10 个
 
 ## 规范模块
@@ -94,7 +94,7 @@ metadata:
 | [Kotlin](standards/languages/kotlin.md) | Kotlin + Gradle (KTS) | ktlint + detekt | JUnit + MockK |
 | [Python](standards/languages/python.md) | FastAPI + uv | Ruff + mypy | pytest（覆盖率 >=80%） |
 | [Go](standards/languages/go.md) | Gin + Go Modules | gofmt + go vet + golangci-lint | testing + testify |
-| [Rust](standards/languages/rust.md) | Cargo + stable 工具链 | rustfmt + clippy（-D warnings） | cargo test（tests/ 集成测试） |
+| [Rust](standards/languages/rust.md) | Cargo + stable 工具链 | rustfmt + clippy（-D warnings） | cargo test（单元测试写在源码 `#[cfg(test)]`，集成测试放 tests/） |
 | [JavaScript / TypeScript](standards/languages/javascript-typescript.md) | ES2022 + TS 5 | Prettier + ESLint | Vitest |
 | [HTML / CSS](standards/languages/html-css.md) | 语义化 HTML + 原生 CSS / SCSS | Prettier + Stylelint | -- |
 | [SQL](standards/languages/sql.md) | PostgreSQL / MySQL / SQLite | 关键字大写 + 2 空格 | -- |
