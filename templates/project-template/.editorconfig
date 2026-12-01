@@ -12,8 +12,8 @@ trim_trailing_whitespace = true
 indent_style = tab
 indent_size = 2
 
-# 例外：Python / Kotlin 用 4 空格（PEP8 / Kotlin 官方风格）
-[*.{py,kt,kts}]
+# 例外：Python / Kotlin / Rust 用 4 空格（PEP8 / Kotlin 官方风格 / rustfmt 默认）
+[*.{py,kt,kts,rs}]
 indent_style = space
 indent_size = 4
 

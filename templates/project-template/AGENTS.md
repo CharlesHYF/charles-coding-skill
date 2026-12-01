@@ -6,7 +6,7 @@
 ## 0. 交付红线(必须满足，否则不算完成)
 - 交付前必须跑 `make verify`(先规范校验 `scripts/check.sh`，再跑测试 `scripts/test.sh`)，**全绿才算完成**。
 - 测试必须实跑并全部通过，禁止"看起来对"就交付。
-- 代码提交到 `agents/feature/<描述>` 分支，禁止直接推 `main`，禁止任何 AI 联合署名；AI 可以审查与合并（含经 PR 合并到 `main`），但必须同时满足：CI 全绿、非作者 agent 的独立验证且附实跑证据、`main` 的 ruleset 已强制这两项检查；任一条件不满足时只发起 PR，由项目负责人合并。
+- 代码提交到 `agents/feature/<描述>` 分支，禁止直接推 `main`，禁止任何 AI 联合署名；AI 可以审查与合并（含经 PR 合并到 `main`），但必须同时满足：CI 全绿、非作者且换模型的 agent 独立验证并附实跑证据、`main` 的 ruleset 已强制 `ci` 与 `independent-verification` 两项检查；任一条件不满足时只发起 PR，由项目负责人合并。
 - **证据驱动**：凡事实或技术判断，先查实相关源码/文档/命令输出再作答，结论必须附依据(文件:行号、实跑输出、官方文档)；不确定就明说、点出缺口，绝不编造(简短交互如"继续"不在此列)。
 
 ## 1. 命名硬约束(高频踩坑，逐条对照)
@@ -35,7 +35,7 @@
 - **Python docstring 三段式**：`"""` 独占首行、**正文一律从第二行开始**、`"""` 独占末行(单行内容同理)。禁止 `"""摘要...` 这种正文跟 `"""` 挤在同一行的写法。统一双引号 `"""`，**禁止** `'''`。
 - **禁止把单行说明写成三引号字符串**：那在 Python 里是 no-op 表达式不是注释。单行说明用 `#`。
 - **说明性注释写在被说明对象的上一行**，禁止写在下方。
-- **注释篇幅：正文默认 1-2 行，硬上限 3 行**(`@param` / `@return` 等标签行不计入)。禁止在注释里写背景推演、方案权衡、为什么不选另一种做法、故障复盘 -- 这些写进 `docs/modules/<系统模块>/<模块>.md` 或 commit message。
+- **注释篇幅：正文默认 1-2 行，硬上限 3 行**(`@param` / `@return` 等标签行不计入)。禁止在注释里写背景推演、方案权衡、为什么不选另一种做法、故障复盘 -- 这些写进 `docs/modules/` 下的模块文档或 commit message。
 - **一条注释一行写完**：禁止把一句话折断换行，行尾不得是逗号 / 顿号 / 分号(`scripts/check.sh` 检查六拦截)。写不下说明这条注释太长，删减或改成每行一句、各自完整。
 - **注释语言**：一律中文。
 - **注释措辞：动作 + 对象 + 必要条件**，一句话说清做什么。动作词全项目统一(获取 / 读取 / 查询 / 创建 / 更新 / 删除 / 校验 / 核验 / 检查 / 过滤 / 转换 / 组装 / 解析 / 保存 / 限制 / 截取 / 降级 / 跳过 / 计算 / 汇总 / 对比 / 记录)，同一行为不得换着说法写。
@@ -72,14 +72,16 @@
 ## 5. 结构与格式硬约束
 - **分层架构**：对外提供 HTTP/RPC 接口且有持久化的服务强制三层架构，Controller -> Service -> Repository，禁止跨层(Controller 不直接调 Repository)；CLI、定时任务、数据处理脚本豁免。
 - **强制大括号**：所有 `if`/`else`/`for`/`while`/函数体，即使只有一行也要 `{}`；完整代码块与相邻同级语句之间留空行(`} else {` 等续接行、块内首末行不要求)。
-- **禁止魔法数字**：裸数字提为文件/类顶部具名常量(`MAX_RETRY_COUNT` 等)。
+- **常量按需提取**：含义不直观(阈值、超时、重试次数、业务限额)、多处复用或属于可调配置的数字才提为具名常量(`MAX_RETRY_COUNT` 等)；`0`/`1`、下标、含义自明且只用一次的数字直接写。
 - **键值/元素独占一行**：对象字面量每个键值一行带尾逗号；HTML/JSX 每个元素一行；禁止并排。
-- **缩进**：默认 Tab；Python / Kotlin 4 空格、SQL / YAML / JSON 2 空格(见 `.editorconfig`)。行尾统一 LF。
+- **缩进**：默认 Tab；Python / Kotlin / Rust 4 空格、SQL / YAML / JSON 2 空格(见 `.editorconfig`)。行尾统一 LF。
 - **样式不写注释**：`.css` / `.scss` 文件与 Vue SFC 的 `<style>` 块内禁止出现任何注释，含文件头；样式意图由 class 名与 CSS 自定义属性命名表达，设计决策写进模块文档。`scripts/check.sh` 检查九会拦。
 - **import 排版**：顺序固定为第三方值 import、项目内值 import、全部 type import、常量与其余代码，组间空一行；type 一律用 `import type`，**禁止把 type import 混进值 import 中间**。`scripts/check.sh` 检查十会拦。
 - **元素多行书写**：模板里所有元素属性各占一行、文本单独占一行、结束的 `>` 或 `/>` 单独占一行，同一父元素下相邻子元素之间空一行；只有组件自闭合，`div`、`span`、`iframe`、`button` 等原生标签永远成对出现。TS/JS 里同一数组的相邻元素之间空一行，对象内部键值对不空行。排版只改格式，不动顺序、命名、属性与业务逻辑。
-- **测试代码集中放 `tests/`**：前端放 `frontend/tests/`，Python 与 Node 放 `tests/`，禁止 `src/utils/foo.test.ts` 这种就近放置。例外只有 Go(`xxx_test.go` 必须同目录)与 Java/Kotlin(构建工具固定读 `src/test`)。`scripts/check.sh` 检查十一会拦。
-- **压测分级**：新增或改动对外接口、写操作、批量导入导出时必须提供压测脚本和压测报告，脚本放 `test_cases/stress/`，报告放 `test_cases/stress/report.md`；其余情况在 `test_cases/stress/README.md` 写明 '压测：不适用' 及理由。阈值写进脚本由 k6 自动判定。`scripts/check.sh` 检查十二会拦。
+- **测试代码放各生态标准位置**：构建工具不强制的语言（前端、Python、Node、Rust）集中放所在应用的 `tests/`（多应用仓库为 `apps/<应用名>/tests/`），禁止 `src/utils/foo.test.ts` 这种就近放置。例外只有 Go(`xxx_test.go` 必须同目录)与 Java/Kotlin(构建工具固定读 `src/test`)。`scripts/check.sh` 检查十一会拦。
+- **目录结构**：新项目单应用根目录即应用，按语言生态标准布局；多应用用 `apps/<应用名>/` + `packages/<库名>/`；已有项目保持原目录。
+- **Rust**：非测试代码禁止 `.unwrap()`，`unsafe` 块上方写 `// SAFETY:` 说明，交付前 `cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过。`scripts/check.sh` 检查十五会拦 unwrap。
+- **压测分级**：新增或改动对外接口、写操作、批量导入导出时必须提供压测脚本和压测报告，脚本放 `test_cases/stress/`，报告放 `test_cases/stress/report.md`；其余情况在 `test_cases/stress/README.md` 写明 '压测：不适用' 及理由。阈值写进脚本由 k6 自动判定。项目存在 `test_cases/` 即检查，`scripts/check.sh` 检查十二会拦。
 - **前端 index 化**：`types` / `store` / `constants` 一律 `index.ts` 做再导出、实体放 `modules/`；`permission` 放 `src/` 下；`src/components` 下的全局组件全部在 `main.ts` 注册。
 - **单一入口**：一项能力对外只暴露一个入口模块，底层实现不许被入口之外的地方直接 import(例如认证只能经由 `composables/useAuth`，不许直接引 `utils/auth`；Controller 不许直接引 Mapper)。受保护关系写在项目根 `.import-boundaries`，`scripts/check.sh` 检查八会拦。绕过入口的调用通常也能跑通，但入口层的缓存、鉴权刷新、错误处理会对它全部失效。
 - **集合处理一律显式循环**：禁止 Python 推导式与生成器表达式、`map()` / `filter()` / `reduce()`、海象运算符；禁止 Java Stream、`forEach` 回调与 `Optional` 链；禁止 Kotlin 集合函数链(`Flow` 操作符除外)与 JS/TS 的 `map` / `filter` / `flatMap` / `reduce` / `forEach`(JSX 渲染列表时单独一次 `.map` 除外)；禁止 Go 自写泛型 `Map` / `Filter` 与 `samber/lo`；禁止嵌套三元。不合规的数据用 `continue` 提前跳过，清洗后的值先存变量再判断。查找类单次调用(`find` / `some` / `any` / `first`)与排序的 key lambda 允许。`scripts/check.sh` 检查十三会拦。
@@ -206,9 +208,9 @@
 
 | 变更类型 | 模块文档 | 测试要求 | 编码前置 |
 | --- | --- | --- | --- |
-| 新模块 / 新功能 | **必写** `docs/modules/<系统模块>/<模块>.md`，评审通过后再编码 | 用例文档 + 实跑全绿 + 按第 5 节提供压测脚本或不适用说明 | 需求边界、入参出参、异常场景逐个问清，没问清不许开写 |
+| 新模块 / 新功能 | **必写**模块文档（单应用 `docs/modules/<模块>.md`、多应用 `docs/modules/<应用名>/<模块>.md`），评审通过后再编码 | 用例文档 + 实跑全绿 + 按第 5 节提供压测脚本或不适用说明 | 需求边界、入参出参、异常场景逐个问清，没问清不许开写 |
 | 需求变更 | **改已有文档**对应小节，失效行为标注作废 | 改用例 + 全量回归 | 确认影响面、上下游依赖与兼容性 |
-| Bug 修复 | 不写；文档与实现不符时回改 | **先写复现测试并确认它失败，再改实现**；复现测试代码放 `tests/`，用例说明写进 `test_cases/<模块>/regression/` | 定位根因，禁止只治症状 |
+| Bug 修复 | 不写；文档与实现不符时回改 | **先写复现测试并确认它失败，再改实现**；复现测试代码放该生态标准测试位置，用例说明写进 `test_cases/regression/`（多应用为 `test_cases/<应用名>/regression/`） | 定位根因，禁止只治症状 |
 | 重构 | 不动 | 现有测试全绿，**禁止修改断言、删用例、放宽阈值** | 证明改动前后行为等价 |
 | 依赖升级 / 配置 | 不写 | 冒烟通过 | 记录版本变化与已知风险 |
 
@@ -225,7 +227,7 @@
 ```bash
 make verify      # 交付前总闸门：增量规范校验 + 测试(全绿才算完成)
 make verify-all  # 全量闸门：全量规范校验 + 测试(推主干与 CI 用)
-make lint        # 仅规范校验，只查本次改动(禁用字符/文件头/注释语法/注释篇幅/注释黑话/必需文件/命名/模块边界/样式注释/import 排版/测试位置/压测/集合写法/类型注解)
+make lint        # 仅规范校验，只查本次改动(禁用字符/文件头/注释语法/注释篇幅/注释黑话/必需文件/命名/模块边界/样式注释/import 排版/测试位置/压测/集合写法/类型注解/错误处理)
 make lint-all    # 仅规范校验，全量扫描
 make check       # 仅跑测试
 make docker-dev  # 启动开发容器
@@ -234,4 +236,4 @@ make docker-dev  # 启动开发容器
 > `scripts/setup.sh` 会安装 `pre-push` 钩子：推 `main` 跑全量 `verify`，推其它分支跑增量校验。云端 CI 是二次确认，本地钩子才是拦截点。
 
 ---
-> 硬约束以本文件为准；未覆盖的细则(各语言格式化工具、测试框架、SQL/日志/DevOps 规范等)见 charles-coding Skill 的 `skills/charles-coding-standards/` 下 `rules/`、`languages/`、`stacks/`、`domains/` 分册。
+> 硬约束以本文件为准；未覆盖的细则(各语言格式化工具、测试框架、SQL/日志/DevOps 规范等)见 charles-coding Skill 的 `skills/charles-coding/` 下 `rules/`、`languages/`、`stacks/`、`domains/` 分册。

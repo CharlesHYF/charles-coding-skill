@@ -1,7 +1,7 @@
 /**
  * 前端 Lint 规则，承接 charles-coding 里 Prettier 管不到的排版与约束
  * 创建日期：2026-09-21
- * 修改日期：2026-09-24
+ * 修改日期：2026-12-01
  */
 export default [
 	{
@@ -13,15 +13,8 @@ export default [
 			],
 			"lines-between-class-members": ["error", "always"],
 			"object-curly-newline": ["error", { multiline: true, consistent: true }],
-			"no-magic-numbers": [
-				"error",
-				{
-					ignore: [0, 1, -1],
-					ignoreArrayIndexes: true,
-					enforceConst: true,
-					detectObjects: false,
-				},
-			],
+			// 常量按需提取，数字是否需要具名由 review 判断，lint 不拦截
+			"no-magic-numbers": "off",
 			"no-nested-ternary": "error",
 			"no-var": "error",
 			eqeqeq: ["error", "always"],

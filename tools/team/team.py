@@ -1,0 +1,319 @@
+# -*- coding: utf-8 -*-
+"""
+charles-coding 编排引擎命令行入口：启动、恢复、查看、跟踪、喊停、直接做模式合并与回滚
+创建日期：2026-12-01
+修改日期：2026-12-01
+"""
+
+import argparse
+import json
+import pathlib
+import re
+import shutil
+import signal
+import sys
+import time
+from typing import Any
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import engine  # noqa: E402
+import support  # noqa: E402
+
+TASK_ID_PATTERN = "^[a-z0-9][a-z0-9-]{1,48}$"
+
+
+def describe(event: dict[str, Any]) -> str:
+    """
+    把引擎事件翻译成对用户有意义的一句话，不需要转述的事件返回空串
+    """
+    kind = event["kind"]
+    task = event.get("task", "")
+    if kind == "plan_installed":
+        return f"[{task}] 计划完成：{len(event['subtasks'])} 个子任务 {', '.join(event['subtasks'])}"
+    if kind == "task_state":
+        target = event["to"]
+        subtask = event["subtask"]
+        if target == "MERGED":
+            return f"[{task}] 子任务 {subtask} 已通过独立验证并合并到集成分支"
+        if target == "BLOCKED":
+            return f"[{task}] 子任务 {subtask} 停下：{event['reason']}"
+        if target == "CODING" and "verify_fail" in event.get("reason", ""):
+            return f"[{task}] 子任务 {subtask} 独立验证未通过，组员修复中"
+        return ""
+    if kind == "merge_conflict":
+        return f"[{task}] 子任务 {event['subtask']} 合并冲突（{event['files']}），组员解决中"
+    if kind == "waiting_main_lock":
+        return f"[{task}] 其他任务正在合并 main，排队等待"
+    if kind == "pr_opened":
+        return f"[{task}] 已开 PR #{event['pr']}：{event.get('url', '')}"
+    if kind == "blocked":
+        return f"[{task}] 运行停下：{event['where']}，{event['reason']}（详情见 BLOCKED.md）"
+    if kind == "run_state" and event["to"] in engine.RUN_TERMINAL:
+        return f"[{task}] 运行结束：{event['to']} {event.get('reason', '')}"
+    return ""
+
+
+def runs_root(repo: pathlib.Path) -> pathlib.Path:
+    """
+    运行目录的根
+    """
+    return repo / support.STATE_DIR_NAME / "runs"
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    """
+    新建并启动一次运行
+    """
+    repo = pathlib.Path(args.repo).resolve()
+    run = engine.Run(repo, args.task)
+    if (run.run_dir / "config.json").exists():
+        sys.stderr.write(f"[NG] 运行 {args.task} 已存在，继续请用 resume\n")
+        return engine.EXIT_CONFIG
+    overrides: dict[str, Any] = {"title": args.title or args.task, "single": args.single, "change_type": args.change_type, "mode": args.mode}
+    if args.spec:
+        overrides["spec_file"] = str(pathlib.Path(args.spec).resolve())
+    if args.plan_doc:
+        overrides["plan_doc"] = args.plan_doc
+    if args.ci_command:
+        overrides["ci_command"] = args.ci_command
+    if args.concurrency:
+        overrides["concurrency"] = args.concurrency
+    if args.preset_plan:
+        overrides["preset_plan"] = str(pathlib.Path(args.preset_plan).resolve())
+    if args.stop_after:
+        overrides["stop_after"] = args.stop_after
+    if args.config:
+        extra = json.loads(pathlib.Path(args.config).read_text(encoding="utf-8"))
+        for key, value in extra.items():
+            overrides[key] = value
+    run.init(overrides)
+    install_signal_handlers(run)
+    return run.run()
+
+
+def cmd_resume(args: argparse.Namespace) -> int:
+    """
+    恢复停下或被喊停的运行：清除停止标记，BLOCKED 与 CANCELLED 的子任务计数清零后重新排队
+    """
+    repo = pathlib.Path(args.repo).resolve()
+    run = engine.Run(repo, args.task)
+    (run.run_dir / "STOP").unlink(missing_ok=True)
+    (run.run_dir / "BLOCKED.md").unlink(missing_ok=True)
+    run.load()
+    for task in run.state.get("tasks", {}).values():
+        if task["state"] in ("BLOCKED", "CANCELLED"):
+            for key in task["counters"]:
+                task["counters"][key] = 0
+            run.set_task_state(task, "PENDING", "人工 resume，计数清零")
+    if run.state.get("run_state") in ("BLOCKED", "STOPPED"):
+        run.state["run_state"] = "RESUMING"
+        run.save()
+    install_signal_handlers(run)
+    return run.run()
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    """
+    列出全部运行或指定运行的状态
+    """
+    repo = pathlib.Path(args.repo).resolve()
+    root = runs_root(repo)
+    if not root.exists():
+        sys.stdout.write("没有任何运行\n")
+        return engine.EXIT_DONE
+    for run_dir in sorted(root.iterdir()):
+        if args.task and run_dir.name != args.task:
+            continue
+        state_path = run_dir / "state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+        metrics = state.get("metrics", {})
+        sys.stdout.write(f"{run_dir.name}: {state.get('run_state', '未开始')} 费用 {metrics.get('cost_usd', 0)} 美元 冲突 {metrics.get('conflicts', 0)} PR {state.get('pr_number', '-')}\n")
+        for subtask_id, task in state.get("tasks", {}).items():
+            counters: list[str] = []
+            for key, value in task["counters"].items():
+                if value:
+                    counters.append(f"{key}={value}")
+            sys.stdout.write(f"  {subtask_id:4} {task['state']:13} {task['branch']:40} {' '.join(counters)}\n")
+        if (run_dir / "BLOCKED.md").exists():
+            sys.stdout.write(f"  停下原因见 {run_dir / 'BLOCKED.md'}\n")
+    return engine.EXIT_DONE
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    """
+    跟踪事件，只输出需要转述给用户的事件，运行结束后退出
+    """
+    repo = pathlib.Path(args.repo).resolve()
+    run_dir = runs_root(repo) / args.task
+    events_path = run_dir / "events.jsonl"
+    offset = 0
+    deadline = time.time() + args.timeout if args.timeout else None
+    while True:
+        if events_path.exists():
+            with events_path.open(encoding="utf-8") as handle:
+                handle.seek(offset)
+                for line in handle:
+                    event = json.loads(line)
+                    message = describe(event)
+                    if message:
+                        sys.stdout.write(message + "\n")
+                        sys.stdout.flush()
+                    if event["kind"] == "run_state" and event["to"] in engine.RUN_TERMINAL:
+                        return engine.EXIT_DONE
+                offset = handle.tell()
+        if deadline is not None and time.time() > deadline:
+            return engine.EXIT_DONE
+        time.sleep(2)
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    """
+    喊停：写 STOP 标记，运行中的 Agent 会在 1 秒内被终止
+    """
+    repo = pathlib.Path(args.repo).resolve()
+    if args.task:
+        target = runs_root(repo) / args.task / "STOP"
+    else:
+        target = repo / support.STATE_DIR_NAME / "STOP"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(support.now_iso(), encoding="utf-8")
+    sys.stdout.write(f"[OK] 已请求停下：{args.task or '全部运行'}\n")
+    return engine.EXIT_DONE
+
+
+def cmd_abort(args: argparse.Namespace) -> int:
+    """
+    放弃运行：标记为 ABORTED，保留现场供查看
+    """
+    run = engine.Run(pathlib.Path(args.repo).resolve(), args.task)
+    run.load()
+    run.set_run_state("ABORTED", "人工放弃")
+    run.write_report()
+    return engine.EXIT_DONE
+
+
+def cmd_ship(args: argparse.Namespace) -> int:
+    """
+    直接做模式：负责人已提交到分支，交给验证者独立验证并按合并条件合并 main
+    """
+    repo = pathlib.Path(args.repo).resolve()
+    run = engine.Run(repo, args.task)
+    overrides: dict[str, Any] = {"title": args.title or args.task, "mode": args.mode}
+    if args.spec:
+        overrides["spec_file"] = str(pathlib.Path(args.spec).resolve())
+    if args.ci_command:
+        overrides["ci_command"] = args.ci_command
+    if args.config:
+        extra = json.loads(pathlib.Path(args.config).read_text(encoding="utf-8"))
+        for key, value in extra.items():
+            overrides[key] = value
+    run.init(overrides)
+    run.load()
+    problems = run.preflight()
+    if problems:
+        run.block("启动检查", "配置不满足要求", "\n".join(problems))
+        return engine.EXIT_CONFIG
+    install_signal_handlers(run)
+    return run.ship(args.branch)
+
+
+def cmd_revert(args: argparse.Namespace) -> int:
+    """
+    回滚已合并到 main 的提交
+    """
+    run = engine.Run(pathlib.Path(args.repo).resolve(), args.task)
+    run.load()
+    return engine.EXIT_DONE if run.revert(args.sha, args.reason) == "reverted" else engine.EXIT_BLOCKED
+
+
+def cmd_clean(args: argparse.Namespace) -> int:
+    """
+    清理已结束运行的 worktree，保留运行目录中的日志与报告
+    """
+    repo = pathlib.Path(args.repo).resolve()
+    wt_root = repo / support.STATE_DIR_NAME / "wt" / args.task
+    if wt_root.exists():
+        for path in sorted(wt_root.iterdir()):
+            support.run_cmd(["git", "worktree", "remove", "--force", str(path)], repo)
+        shutil.rmtree(wt_root, ignore_errors=True)
+    support.run_cmd(["git", "worktree", "prune"], repo)
+    sys.stdout.write(f"[OK] 已清理 {args.task} 的 worktree\n")
+    return engine.EXIT_DONE
+
+
+def install_signal_handlers(run: engine.Run) -> None:
+    """
+    引擎被终止时先终止全部 Agent 进程组，避免留下孤儿进程
+    """
+    def on_signal(signum: int, _frame: Any) -> None:
+        """
+        写停止标记、终止 Agent 后退出
+        """
+        (run.run_dir / "STOP").write_text(f"signal {signum} {support.now_iso()}", encoding="utf-8")
+        run.kill_all()
+        raise SystemExit(engine.EXIT_STOPPED)
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """
+    命令行参数定义
+    """
+    parser = argparse.ArgumentParser(description="charles-coding 编排引擎")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for name in ("run", "ship"):
+        command = sub.add_parser(name)
+        command.add_argument("--repo", required=True)
+        command.add_argument("--task", required=True, help=f"任务 id，正则 {TASK_ID_PATTERN}，同时是集成分支名 agents/feature/<id>")
+        command.add_argument("--title", default="")
+        command.add_argument("--spec", default="", help="任务说明文件")
+        command.add_argument("--ci-command", default="")
+        command.add_argument("--mode", default="github", choices=["github", "local"], help="local 只用于测试与演练（bare 远端 + pre-receive 钩子）")
+        command.add_argument("--config", default="", help="额外配置 JSON 文件，测试与演练用")
+    run_cmd = sub.choices["run"]
+    run_cmd.add_argument("--plan-doc", default="")
+    run_cmd.add_argument("--single", action="store_true", help="单组员模式：1 个组员 + 1 个验证者，不设组长")
+    run_cmd.add_argument("--change-type", default="new-feature", choices=["new-feature", "bugfix", "refactor"])
+    run_cmd.add_argument("--concurrency", type=int, default=0)
+    run_cmd.add_argument("--preset-plan", default="")
+    run_cmd.add_argument("--stop-after", default="", choices=["", "tasks"])
+    sub.choices["ship"].add_argument("--branch", required=True)
+    for name in ("resume", "abort", "clean"):
+        command = sub.add_parser(name)
+        command.add_argument("--repo", required=True)
+        command.add_argument("--task", required=True)
+    for name in ("status", "stop"):
+        command = sub.add_parser(name)
+        command.add_argument("--repo", required=True)
+        command.add_argument("--task", default="")
+    watch = sub.add_parser("watch")
+    watch.add_argument("--repo", required=True)
+    watch.add_argument("--task", required=True)
+    watch.add_argument("--timeout", type=int, default=0, help="最长跟踪秒数，0 表示直到运行结束")
+    revert = sub.add_parser("revert")
+    revert.add_argument("--repo", required=True)
+    revert.add_argument("--task", required=True)
+    revert.add_argument("--sha", required=True)
+    revert.add_argument("--reason", required=True)
+    return parser
+
+
+def main() -> int:
+    """
+    命令行入口
+    """
+    args = build_parser().parse_args()
+    if args.cmd in ("run", "ship") and not re.match(TASK_ID_PATTERN, args.task):
+        sys.stderr.write(f"[NG] 任务 id {args.task} 不合法：只允许小写字母、数字与连字符\n")
+        return engine.EXIT_CONFIG
+    handlers = {
+        "run": cmd_run, "resume": cmd_resume, "status": cmd_status, "watch": cmd_watch, "stop": cmd_stop,
+        "abort": cmd_abort, "ship": cmd_ship, "revert": cmd_revert, "clean": cmd_clean,
+    }
+    return handlers[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

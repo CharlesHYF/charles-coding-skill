@@ -16,3 +16,5 @@ Thumbs.db
 *.spec.md
 plan/
 scratch/
+__pycache__/
+*.pyc

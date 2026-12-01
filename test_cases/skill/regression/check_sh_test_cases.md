@@ -1,7 +1,7 @@
 <!--
 	规范校验器 check.sh 的回归测试用例，覆盖八项检查的拦截与放行行为
 	创建日期：2026-09-21
-	修改日期：2026-10-28
+	修改日期：2026-12-01
 -->
 # 规范校验器（tools/check.sh）-- 回归测试用例
 
@@ -21,7 +21,11 @@
 | TC-CHK-006 | P0 | 缺描述行（无 package） | 合规骨架 | 注释块只有两行日期 | 检查二报缺描述行 | 已拦截 | 通过 |
 | TC-CHK-007 | P0 | 缺描述行（有 package） | 合规骨架 | Java 文件有 package 与 import，注释块只有日期 | 检查二报缺描述行，不把 package 当描述 | 已拦截 | 通过 |
 | TC-CHK-008 | P0 | 缺必需文件 | 骨架缺 AGENTS.md | 项目根无 AGENTS.md | 检查三报缺失 | 已拦截 | 通过 |
-| TC-CHK-009 | P0 | 模块文档层级错误 | 合规骨架 | 模块文档直接放 docs/modules/ 根 | 检查三报层级违规 | 已拦截 | 通过 |
+| TC-CHK-009 | P0 | 多应用仓库模块文档层级错误 | 骨架含 apps/ | 模块文档直接放 docs/modules/ 根 | 检查三报层级违规 | 已拦截 | 通过 |
+| TC-CHK-022 | P0 | 多应用仓库用例缺应用名目录 | 骨架含 apps/ | 用例放 test_cases/unit/ | 检查三报浅层用例 | 已拦截 | 通过 |
+| TC-CHK-023 | P0 | 单应用仓库用例躺在根 | 单应用骨架 | 用例放 test_cases/ 根 | 检查三报浅层用例 | 已拦截 | 通过 |
+| TC-CHK-024 | P0 | 无 backend/frontend 仍查压测 | 有 test_cases/，无 stress/ | 删除 test_cases/stress/ | 检查十二报缺压测目录 | 已拦截 | 通过 |
+| TC-CHK-025 | P0 | 多应用测试散落 | 骨架含 apps/admin-web | apps/admin-web/src/ 下有 .test.ts | 检查十一提示集中放所在应用的 tests/ | 已拦截 | 通过 |
 | TC-CHK-010 | P0 | 裸 VO 命名 | 合规骨架 | 定义 `class OrderVO` | 检查四报裸 VO | 已拦截 | 通过 |
 | TC-CHK-011 | P0 | 占位名与口语函数名 | 合规骨架 | `const tmp`、`function doIt` | 检查四报无意义命名 | 已拦截 | 通过 |
 | TC-CHK-012 | P0 | 块注释挤行 | 合规骨架 | `/** 正文 */` 写在一行 | 检查五报未三段式 | 已拦截 | 通过 |
@@ -54,6 +58,11 @@
 | TC-CHK-111 | P0 | 受保护模块自身 | utils/auth.ts 本身 | 不报自己引用自己 | 无告警 | 通过 |
 | TC-CHK-112 | P0 | Go 文件头用 `//` | `//` 三行文件头，与 package 之间空一行 | 检查二识别描述行，检查五不要求块注释 | 无告警 | 通过 |
 | TC-CHK-113 | P0 | 存量 Go 块注释文件头 | `/* */` 文件头紧贴 package | 不要求迁移 | 无告警 | 通过 |
+| TC-CHK-114 | P0 | 单应用文档与用例 | docs/modules/<模块>.md、test_cases/<测试类型>/x.md | 检查三放行 | 无告警 | 通过 |
+| TC-CHK-115 | P0 | 多应用按应用名分组 | docs/modules/<应用名>/x.md、test_cases/<应用名>/<测试类型>/x.md | 检查三放行 | 无告警 | 通过 |
+| TC-CHK-116 | P0 | 已有项目原分组目录 | 无 apps/，用例在 test_cases/server/unit/ | 按单应用规则放行 | 无告警 | 通过 |
+| TC-CHK-117 | P0 | 无 backend/frontend 声明压测不适用 | test_cases/stress/README.md 写明压测：不适用及理由 | 检查十二放行 | 无告警 | 通过 |
+| TC-CHK-118 | P0 | 测试集中在应用 tests/ | apps/admin-web/tests/form.test.ts | 检查十一放行 | 无告警 | 通过 |
 
 ## 功能三：范围与豁免
 

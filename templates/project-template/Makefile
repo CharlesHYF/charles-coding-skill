@@ -1,6 +1,6 @@
 # 项目交付校验、容器与部署命令入口
 # 创建日期：2026-07-29
-# 修改日期：2026-11-05
+# 修改日期：2026-12-01
 
 .DEFAULT_GOAL := help
 .PHONY: help setup verify verify-all lint lint-all check test author commit push rebase publish-release
@@ -22,7 +22,7 @@ help: ## 显示按分组排列的命令
 	@awk 'BEGIN { FS = ":.*?## " } /^# -+ .+ -+$$/ { gsub(/^# -+ | -+$$/, ""); printf "\n%s\n", $$0 } /^[a-zA-Z_-]+:.*?## / { printf "  %-24s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 setup: ## 检查工具并安装 pre-push 钩子
 	bash scripts/setup.sh
-lint: ## 增量规范校验（禁用字符/文件头/注释语法/注释篇幅/注释黑话/必需文件/命名/模块边界/样式注释/import 排版/测试位置/压测/集合写法/类型注解）
+lint: ## 增量规范校验（禁用字符/文件头/注释语法/注释篇幅/注释黑话/必需文件/命名/模块边界/样式注释/import 排版/测试位置/压测/集合写法/类型注解/错误处理）
 	bash scripts/check.sh --changed
 lint-all: ## 全量规范校验
 	bash scripts/check.sh --all

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # 规范校验器
 # 创建日期：2026-08-03
-# 修改日期：2026-10-28
+# 修改日期：2026-12-01
 
 # 说明：故意不用 set -e。grep/perl 无匹配时返回非 0 属正常，需手动累计错误而非中断。
 set -uo pipefail
 
 # 校验范围,与 Makefile / AGENTS.md / README 同源,改这里要同步改那三处
-LINT_SCOPE='禁用字符/文件头/注释语法/注释篇幅/注释黑话/必需文件/命名/模块边界/样式注释/import 排版/测试位置/压测/集合写法/类型注解'
+LINT_SCOPE='禁用字符/文件头/注释语法/注释篇幅/注释黑话/必需文件/命名/模块边界/样式注释/import 排版/测试位置/压测/集合写法/类型注解/错误处理'
 
 # 违规计数：任意一项 > 0 则最终退出码非 0，供 CI / make check 拦截
 VIOLATIONS=0
@@ -54,7 +54,7 @@ HEADER_SCAN_LINES=80
 HEADER_DATE_REGEX='[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'
 
 # 源码扩展名白名单：只有这些文件强制校验文件头注释块
-SOURCE_EXT_REGEX='\.(java|kt|kts|go|py|js|jsx|ts|tsx|vue|sql|sh|html|css|scss|yml|yaml|properties|toml|tf|mk)$'
+SOURCE_EXT_REGEX='\.(java|kt|kts|go|rs|py|js|jsx|ts|tsx|vue|sql|sh|html|css|scss|yml|yaml|properties|toml|tf|mk)$'
 
 # 无扩展名但属于源码的文件（按文件名匹配，与 SOURCE_EXT_REGEX 并列生效）
 SOURCE_NAME_REGEX='(^|/)(Makefile|Dockerfile|Dockerfile\.[A-Za-z0-9_-]+)$'
@@ -179,7 +179,7 @@ list_files() {
 # 检查一：禁用字符(引号 / 破折号 / Emoji;含各类 Unicode 变体)
 # 用 perl 的 \x{} 转义书写规则，确保本脚本自身不含任何被禁字符，无需自我排除
 check_forbidden_chars() {
-	echo "[1/14] 检查禁用字符(引号 / 破折号 / Emoji)..."
+	echo "[1/15] 检查禁用字符(引号 / 破折号 / Emoji)..."
 
 	local file
 	while IFS= read -r file; do
@@ -235,7 +235,7 @@ normalize_header_content() {
 # 检查二：源码文件头注释块(作用描述行 + 创建日期 + 修改日期,冒号须为中文全角)
 # 文件头首行是纯描述、不带任何前缀标签，故以"创建日期"行为锚点，回看上一行确认描述存在
 check_file_header() {
-	echo "[2/14] 检查源码文件头注释块..."
+	echo "[2/15] 检查源码文件头注释块..."
 
 	local file
 	while IFS= read -r file; do
@@ -358,7 +358,7 @@ check_file_header() {
 
 # 检查三：项目级必需文件是否齐全
 check_required_files() {
-	echo "[3/14] 检查项目必需文件..."
+	echo "[3/15] 检查项目必需文件..."
 
 	local required
 	for required in "${REQUIRED_FILES[@]}"; do
@@ -368,51 +368,62 @@ check_required_files() {
 		fi
 	done
 
-	# docs/modules/ 须存在,且模块文档必须在系统模块子目录下(两级:docs/modules/<系统模块>/<模块>.md)
+	# 根目录有 apps/ 即多应用仓库,文档与用例比单应用多一层应用名目录
+	local module_doc_depth=1
+	local module_doc_layout="docs/modules/<模块>.md"
+	local case_doc_depth=2
+	local case_doc_layout="test_cases/<测试类型>/x.md"
+
+	if [ -d "apps" ]; then
+		module_doc_depth=2
+		module_doc_layout="docs/modules/<应用名>/<模块>.md"
+		case_doc_depth=3
+		case_doc_layout="test_cases/<应用名>/<测试类型>/x.md"
+	fi
+
+	# docs/modules/ 须存在,模块文档不得浅于当前仓库形态要求的层级
 	if [ "${CHARLES_SKIP_MODULE_DOCS:-0}" = "1" ]; then
 		:
 	elif [ ! -d "docs/modules" ]; then
 		report "缺少模块文档目录：docs/modules/"
 	else
 
-		# 一级违规:直接躺在 docs/modules/ 根的 .md(README.md 除外)
+		# 多应用仓库的一级违规:直接躺在 docs/modules/ 根的 .md(README.md 除外)
 		local module_flat
-		module_flat=$(find docs/modules -maxdepth 1 -type f -name '*.md' ! -name 'README.md')
+		module_flat=$(find docs/modules -maxdepth $((module_doc_depth - 1)) -type f -name '*.md' ! -name 'README.md')
 
 		if [ -n "${module_flat}" ]; then
-			report "docs/modules/ 下有一级模块文档(须放进系统模块子目录 docs/modules/<系统模块>/x.md):"
+			report "docs/modules/ 下有一级模块文档(多应用仓库须放进应用子目录 ${module_doc_layout}):"
 			echo "${module_flat}" | sed 's/^/         /'
 		fi
 
-		# 至少一个合规的两级模块文档
 		local module_doc_count
-		module_doc_count=$(find docs/modules -mindepth 2 -type f -name '*.md' ! -name 'README.md' | wc -l | tr -d ' ')
+		module_doc_count=$(find docs/modules -mindepth "${module_doc_depth}" -type f -name '*.md' ! -name 'README.md' | wc -l | tr -d ' ')
 
 		if [ "${module_doc_count}" -eq 0 ]; then
-			report "docs/modules/ 下无模块文档(编码前必须先写 docs/modules/<系统模块>/<模块>.md)"
+			report "docs/modules/ 下无模块文档(编码前必须先写 ${module_doc_layout})"
 		fi
 	fi
 
-	# test_cases/ 须存在,且用例必须在两级子目录下(test_cases/<系统模块>/<测试类型>/x.md)
+	# test_cases/ 须存在,用例不得浅于当前仓库形态要求的层级;压测目录由检查十二负责
 	if [ ! -d "test_cases" ]; then
 		report "缺少测试用例目录：test_cases/(交付必须附带测试用例)"
 	else
 
-		# 浅层违规:躺在 test_cases/ 根或仅一层子目录里的 .md(README.md 除外)
+		# 浅层违规:层级不足的 .md(README.md 除外)
 		local case_flat
-		case_flat=$(find test_cases -maxdepth 2 -type f -name '*.md' ! -name 'README.md' ! -path 'test_cases/stress/report.md')
+		case_flat=$(find test_cases -maxdepth $((case_doc_depth - 1)) -type f -name '*.md' ! -name 'README.md' ! -path 'test_cases/stress/*')
 
 		if [ -n "${case_flat}" ]; then
-			report "test_cases/ 下有浅层用例文档(须放进 test_cases/<系统模块>/<类型>/x.md):"
+			report "test_cases/ 下有浅层用例文档(须放进 ${case_doc_layout}):"
 			echo "${case_flat}" | sed 's/^/         /'
 		fi
 
-		# 至少一个合规的用例文档(位于 <系统模块>/<类型>/ 下)
 		local case_doc_count
-		case_doc_count=$(find test_cases -mindepth 3 -type f -name '*.md' ! -name 'README.md' | wc -l | tr -d ' ')
+		case_doc_count=$(find test_cases -mindepth "${case_doc_depth}" -type f -name '*.md' ! -name 'README.md' ! -path 'test_cases/stress/*' | wc -l | tr -d ' ')
 
 		if [ "${case_doc_count}" -eq 0 ]; then
-			report "test_cases/ 下无用例文档(交付必须附带 test_cases/<系统模块>/<类型>/x.md)"
+			report "test_cases/ 下无用例文档(交付必须附带 ${case_doc_layout})"
 		fi
 	fi
 }
@@ -420,7 +431,7 @@ check_required_files() {
 # 检查四：命名(数据传输类命名 + 变量/函数的无意义命名)
 # 规则：请求 XxxReqVO、响应 XxxRespVO；裸 XxxVO(非 Req/Resp)视为违规；tmp / obj / doIt 之类占位名一律拦截
 check_naming() {
-	echo "[4/14] 检查命名(XxxReqVO / XxxRespVO / 无意义命名)..."
+	echo "[4/15] 检查命名(XxxReqVO / XxxRespVO / 无意义命名)..."
 
 	local file
 	while IFS= read -r file; do
@@ -459,7 +470,7 @@ check_naming() {
 		fi
 
 		local bad_name
-		bad_name=$(grep -nE "(\b(let|const|var|val)[[:space:]]+(${MEANINGLESS_NAMES}|${NUMBERED_NAMES})\b)|(\b(${MEANINGLESS_NAMES}|${NUMBERED_NAMES})[[:space:]]*(:=|=[^=]))|(\b(func|function|def|fun)[[:space:]]+(${PLACEHOLDER_FUNCS})\b)|(\b(${PLACEHOLDER_FUNCS})[[:space:]]*\()" "${file}" | drop_ignored_lines)
+		bad_name=$(grep -nE "(\b(let|const|var|val)[[:space:]]+(${MEANINGLESS_NAMES}|${NUMBERED_NAMES})\b)|(\b(${MEANINGLESS_NAMES}|${NUMBERED_NAMES})[[:space:]]*(:=|=[^=]))|(\b(func|function|def|fun|fn)[[:space:]]+(${PLACEHOLDER_FUNCS})\b)|(\b(${PLACEHOLDER_FUNCS})[[:space:]]*\()" "${file}" | drop_ignored_lines)
 
 		if [ -n "${bad_name}" ]; then
 			report "${file} 存在无意义/口语命名(改成见名知义的业务命名，动词按 SKILL.md 动作词表统一):"
@@ -472,7 +483,7 @@ check_naming() {
 # 检查五：注释语法(多行注释必须用块/文档注释，禁止连续 // 或 # 拼多行)
 # 只做确定性检查，规避误报：文件头注释语法、块注释挤行、Python docstring 三段式与引号
 check_comment_syntax() {
-	echo "[5/14] 检查注释语法(块注释 / docstring)..."
+	echo "[5/15] 检查注释语法(块注释 / docstring)..."
 
 	local file
 	while IFS= read -r file; do
@@ -504,8 +515,19 @@ check_comment_syntax() {
 			fi
 		fi
 
-		# 二、C 系语言 + Go：/** 与正文挤在同一行(块注释须三段式：/** 独占首行、* 正文、*/ 独占末行)
-		if [[ "${file}" =~ \.(java|kt|kts|go|js|jsx|ts|tsx|vue|css|scss)$ ]]; then
+		# Rust 的 // 文件头须与后续代码空一行，与 Go 文件头同一写法
+		if [[ "${file}" =~ \.rs$ ]]; then
+			local rust_glued_header
+			rust_glued_header=$(head -n "${HEADER_SCAN_LINES}" "${file}" | awk '/^[[:space:]]*\/\/.*修改日期：/ { line = NR; next } line && NR == line + 1 && !/^[[:space:]]*$/ { print line ": " $0 } { line = 0 }')
+
+			if [ -n "${rust_glued_header}" ]; then
+				report "${file} 文件头与后续代码之间缺空行(修改日期行下方须空一行):"
+				echo "${rust_glued_header}" | sed 's/^/         L/'
+			fi
+		fi
+
+		# 二、C 系语言 + Go + Rust：/** 与正文挤在同一行(块注释须三段式：/** 独占首行、* 正文、*/ 独占末行)
+		if [[ "${file}" =~ \.(java|kt|kts|go|rs|js|jsx|ts|tsx|vue|css|scss)$ ]]; then
 			local inline_block
 			inline_block=$(grep -nE '/\*\*[^*/].*\*/' "${file}" || true)
 
@@ -601,7 +623,7 @@ MAX_COMMENT_BODY_LINES=3
 # 标签行(@param / @return / :param 等)不计入正文,避免多参数 Javadoc 误报
 # 折断判定走 perl -CSD:中文标点是多字节,awk 在非 UTF-8 locale 下按字节比对会误命中
 check_comment_length() {
-	echo "[6/14] 检查注释篇幅与折行(正文不超过 ${MAX_COMMENT_BODY_LINES} 行,不许句子折断)..."
+	echo "[6/15] 检查注释篇幅与折行(正文不超过 ${MAX_COMMENT_BODY_LINES} 行,不许句子折断)..."
 
 	local file
 	while IFS= read -r file; do
@@ -610,8 +632,8 @@ check_comment_length() {
 			continue
 		fi
 
-		# C 系语言:/* */ 块注释,以及连续 // 注释行(Go doc 用 // 是标准,其余语言本就不该用 // 拼多行)
-		if [[ "${file}" =~ \.(java|kt|kts|go|js|jsx|ts|tsx|vue|css|scss)$ ]]; then
+		# C 系语言:/* */ 块注释,以及连续 // 注释行(Go doc 与 Rust /// 用 // 是标准,其余语言本就不该用 // 拼多行)
+		if [[ "${file}" =~ \.(java|kt|kts|go|rs|js|jsx|ts|tsx|vue|css|scss)$ ]]; then
 			local long_block
 			long_block=$(awk -v max="${MAX_COMMENT_BODY_LINES}" '
 				function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
@@ -681,7 +703,7 @@ FORBIDDEN_JARGON_PATTERN='\x{4fe1}\x{5c01}|\x{76d2}\x{5b50}|\x{585e}\x{8fdb}|\x{
 
 # 检查七：注释黑话(隐喻 / 口语表达)，词表见上方 FORBIDDEN_JARGON_PATTERN，一律改写为工程动作词
 check_comment_jargon() {
-	echo "[7/14] 检查注释黑话(隐喻 / 口语表达)..."
+	echo "[7/15] 检查注释黑话(隐喻 / 口语表达)..."
 
 	local file
 	while IFS= read -r file; do
@@ -711,7 +733,7 @@ IMPORT_BOUNDARY_FILE='.import-boundaries'
 # 检查八：模块访问边界(单一入口原则,禁止绕过入口直接引用底层实现)
 # 受保护片段里的 / 同时按 . 匹配,以覆盖 Java 的 import com.xx.dal.mapper 这类写法
 check_import_boundaries() {
-	echo "[8/14] 检查模块访问边界(单一入口)..."
+	echo "[8/15] 检查模块访问边界(单一入口)..."
 
 	if [ ! -f "${IMPORT_BOUNDARY_FILE}" ]; then
 		echo "  [SKIP] 未配置 ${IMPORT_BOUNDARY_FILE}，跳过。"
@@ -796,7 +818,7 @@ check_import_boundaries() {
 # 检查九：样式里不写注释(CSS / SCSS 文件与 Vue SFC 的 style 块)
 # 样式意图由 class 名与自定义属性命名表达，设计决策写进模块文档
 check_style_comments() {
-	echo "[9/14] 检查样式注释(CSS 与 style 块不写注释)..."
+	echo "[9/15] 检查样式注释(CSS 与 style 块不写注释)..."
 
 	local file
 	while IFS= read -r file; do
@@ -832,7 +854,7 @@ check_style_comments() {
 # 检查十：import 排版(type import 不得出现在值 import 之前)
 # 顺序固定为值 import -> type import -> 常量,便于一眼看清依赖来源
 check_import_order() {
-	echo "[10/14] 检查 import 排版(type 在值 import 之后)..."
+	echo "[10/15] 检查 import 排版(type 在值 import 之后)..."
 
 	local file
 	while IFS= read -r file; do
@@ -865,13 +887,29 @@ check_import_order() {
 # 压测脚本可识别的扩展名
 STRESS_SCRIPT_REGEX='\.(js|ts|jmx|lua|py)$'
 
+# Rust 内联测试模块的条件编译标记：#[cfg(test)] 与 #[cfg(all(test, ...))] 这类组合写法
+RUST_INLINE_TEST_REGEX='^[[:space:]]*#\[cfg\(((all|any)\([[:space:]]*)?test[[:space:]]*[,)]'
+
 # 检查十一：测试代码位置(构建工具不强制的语言,测试一律集中到 tests/)
 # Go 与 Java/Kotlin 由构建工具强制放在特定位置,属于例外
 check_test_location() {
-	echo "[11/14] 检查测试代码位置(集中放 tests/)..."
+	echo "[11/15] 检查测试代码位置(集中放 tests/)..."
 
 	local file
 	while IFS= read -r file; do
+
+		# Rust 测试集中放 tests/,src 下出现内联测试模块即违规
+		if [[ "${file}" =~ (^|/)src/.*\.rs$ ]] && [ -f "${file}" ]; then
+			local inline_tests
+			inline_tests=$(grep -nE "${RUST_INLINE_TEST_REGEX}" "${file}" | drop_ignored_lines)
+
+			if [ -n "${inline_tests}" ]; then
+				report "${file} 源码里写了内联测试模块(Rust 测试集中放 tests/,通过公开 API 测试):"
+				echo "${inline_tests}" | sed 's/^/         /'
+			fi
+
+			continue
+		fi
 
 		# Go 工具链要求测试与源码同包同目录
 		case "${file}" in
@@ -891,7 +929,7 @@ check_test_location() {
 		fi
 
 		if [[ "${file}" =~ \.(test|spec)\.(ts|tsx|js|jsx|vue)$ ]]; then
-			report "${file} 测试代码散落在源码目录(前端测试集中放 frontend/tests/)"
+			report "${file} 测试代码散落在源码目录(测试集中放所在应用的 tests/)"
 			continue
 		fi
 
@@ -904,11 +942,11 @@ check_test_location() {
 
 # 检查十二：压测脚本或不适用声明(适用范围与理由由人工确认)
 check_stress_tests() {
-	echo "[12/14] 检查压测脚本..."
+	echo "[12/15] 检查压测脚本..."
 
-	# 没有 backend/frontend 用例目录说明不是服务类项目,不强制压测
-	if [ ! -d "test_cases/backend" ] && [ ! -d "test_cases/frontend" ]; then
-		echo "  [SKIP] 未发现 backend/frontend 用例目录，跳过压测检查。"
+	# 没有 test_cases/ 时由检查三报缺目录,这里不重复报
+	if [ ! -d "test_cases" ]; then
+		echo "  [SKIP] 未发现 test_cases/ 目录，跳过压测检查。"
 		return
 	fi
 
@@ -942,6 +980,9 @@ KOTLIN_COLLECTION_REGEX='\.(stream|parallelStream)\(\)|\bCollectors\.|java\.util
 
 # Go：函数式集合库与自写的泛型集合辅助函数
 GO_COLLECTION_REGEX='github\.com/samber/lo|^[[:space:]]*func[[:space:]]+(Map|Filter|Reduce|FlatMap|ForEach)[[:space:]]*\['
+
+# Rust：迭代器适配器与闭包回调式集合处理，Option / Result 上的同名方法分不开，一并拦截
+RUST_COLLECTION_REGEX='\.(map|filter|for_each|fold|filter_map|flat_map|reduce|try_fold|try_for_each|scan|inspect|map_while|take_while|skip_while|partition)\('
 
 # 注释行不参与集合写法匹配
 CODE_COMMENT_LINE_REGEX='^[0-9]+:[[:space:]]*(//|\*|/\*)'
@@ -1150,7 +1191,7 @@ scan_js_collection_calls() {
 # 检查十三：集合写法(推导式、Stream 与集合回调链一律改为显式循环)
 # Python 走语法树精确识别，其余语言按行匹配，分不清同名 API 的写法列为手动约定
 check_collection_style() {
-	echo "[13/14] 检查集合写法(推导式 / Stream / 集合回调链)..."
+	echo "[13/15] 检查集合写法(推导式 / Stream / 集合回调链)..."
 
 	run_python_ast_scan "collection" "用了推导式或函数式简写(集合的遍历、过滤、转换与汇总一律改为显式 for 循环)"
 
@@ -1179,6 +1220,9 @@ check_collection_style() {
 			*.go | go.mod | */go.mod)
 				hits=$(grep -nE "${GO_COLLECTION_REGEX}" "${file}" | grep -vE "${CODE_COMMENT_LINE_REGEX}" | drop_ignored_lines)
 				;;
+			*.rs)
+				hits=$(grep -nE "${RUST_COLLECTION_REGEX}" "${file}" | grep -vE "${CODE_COMMENT_LINE_REGEX}" | drop_ignored_lines)
+				;;
 			*)
 				continue
 				;;
@@ -1194,9 +1238,36 @@ check_collection_style() {
 
 # 检查十四：Python 函数类型注解(参数与返回类型都要写，self / cls 除外)
 check_python_annotations() {
-	echo "[14/14] 检查 Python 函数类型注解..."
+	echo "[14/15] 检查 Python 函数类型注解..."
 
 	run_python_ast_scan "annotation" "函数缺少类型注解(参数与返回类型都要写，没有返回值写 -> None)"
+}
+
+# 检查十五：Rust 错误处理(非测试代码禁止 .unwrap(),tests/ 与 benches/ 下的测试代码放行)
+# .expect("...") 是否写明了不可能失败的原因无法机器判定，列为手动约定
+check_rust_error_handling() {
+	echo "[15/15] 检查 Rust 错误处理(非测试代码禁止 .unwrap())..."
+
+	local file
+	while IFS= read -r file; do
+
+		if [[ ! "${file}" =~ \.rs$ ]] || [ ! -f "${file}" ]; then
+			continue
+		fi
+
+		if [[ "${file}" =~ (^|/)(tests|benches)/ ]]; then
+			continue
+		fi
+
+		local hits
+		hits=$(grep -nE '\.unwrap\(\)' "${file}" | grep -vE "${CODE_COMMENT_LINE_REGEX}" | drop_ignored_lines)
+
+		if [ -n "${hits}" ]; then
+			report "${file} 非测试代码用了 .unwrap()(改用 ? 向上传播错误，确实不可能失败时用 .expect(\"原因\")):"
+			echo "${hits}" | sed 's/^/         /'
+		fi
+
+	done < <(list_files)
 }
 
 echo "=== charles-coding 规范校验 ==="
@@ -1216,6 +1287,7 @@ check_test_location
 check_stress_tests
 check_collection_style
 check_python_annotations
+check_rust_error_handling
 
 echo "==============================="
 

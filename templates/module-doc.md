@@ -1,9 +1,9 @@
 # Charles Coding -- 模块文档模板
-> charles-coding 的模块文档规范。**先遵循 [SKILL.md](../skills/charles-coding-standards/SKILL.md) 的"全局约定"（尤其 Markdown 规范）。**
+> charles-coding 的模块文档规范。**先遵循 [SKILL.md](../skills/charles-coding/SKILL.md) 的"全局约定"（尤其 Markdown 规范）。**
 
 ## 用途
-- 编码前，每个模块必须先在 `docs/modules/` 下按**系统级模块**划分子目录写好文档并评审通过
-- **目录结构**：`docs/modules/backend/<模块名>.md`、`docs/modules/frontend/<模块名>.md`、`docs/modules/daemon/<模块名>.md`，按实际项目增减系统模块（如 `docs/modules/backend/orders.md`）
+- 编码前，每个模块必须先在 `docs/modules/` 下写好文档并评审通过
+- **目录结构**：单应用仓库直接放 `docs/modules/<模块名>.md`（如 `docs/modules/orders.md`）；多应用仓库按应用名分子目录，放 `docs/modules/<应用名>/<模块名>.md`（如 `docs/modules/order-api/orders.md`），应用名与 `apps/<应用名>/` 一致
 - 一个模块一个 md，内含该模块的所有功能，每个功能一个二级标题
 - 文档遵循本 Skill 全部 Markdown 约定：标题与正文间不空行、正文顶格（README 除外，此处为普通文档需正文顶格与否按项目，模块文档正文顶格即可）、禁用分割线
 
@@ -13,7 +13,7 @@
 # 订单模块（orders）
 > 模块职责：管理订单的创建、支付、发货、取消等全生命周期
 > 负责人：<填写生成本文档的 Agent 模型名，如 Claude Opus 4.8>
-> 系统模块：backend
+> 所属应用：order-api（单应用仓库删除本行）
 > 关联表：cv_order、cv_order_item
 > 关联服务：CvOrderService、CvPayApi
 
@@ -103,6 +103,6 @@ sequenceDiagram
 - **负责人填 Agent 模型名**（生成该文档的模型，如 `Claude Opus 4.8`），不是 Charles
 - **流程图 / 时序图用 Mermaid** 表示（`flowchart` / `sequenceDiagram`），不用文字堆叠描述复杂流程
 - **参数明细：表格 + JSON 示例** 两者都要 -- 表格讲清每个字段的类型/必填/校验/含义，JSON 给一个真实请求/响应样例
-- 命名遵循 [SKILL.md](../skills/charles-coding-standards/SKILL.md) 数据传输规范：请求 `XxxReqVO`、响应 `XxxRespVO`
-- SQL 相关遵循 [sql.md](../skills/charles-coding-standards/languages/sql.md)：主键雪花ID、COMMENT 写业务实体名
+- 命名遵循 [SKILL.md](../skills/charles-coding/SKILL.md) 数据传输规范：请求 `XxxReqVO`、响应 `XxxRespVO`
+- SQL 相关遵循 [sql.md](../skills/charles-coding/standards/languages/sql.md)：主键雪花ID、COMMENT 写业务实体名
 - 文档随功能变更**同步更新**，代码实现须与文档一致
