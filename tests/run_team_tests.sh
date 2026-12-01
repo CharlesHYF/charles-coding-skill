@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 编排引擎测试：单元测试与假 Agent 端到端测试，不调用任何模型
+# 编排引擎与画图工具测试：单元测试与假 Agent 端到端测试，不调用任何模型与网络
 # 创建日期：2026-12-01
 # 修改日期：2026-12-01
 set -uo pipefail
@@ -13,4 +13,7 @@ export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-tester@example.com}"
 export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-tester}"
 export GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-tester@example.com}"
 
-python3 -m unittest discover -s tests/team -p 'test_*.py'
+status=0
+python3 -m unittest discover -s tests/team -p 'test_*.py' || status=1
+python3 -m unittest discover -s tests/graph -p 'test_*.py' || status=1
+exit "${status}"

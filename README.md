@@ -25,7 +25,7 @@
 
 ## 组成
 
-一个 skill：`charles-coding`。它是唯一入口，扮演负责人（lead）：判断方案是否已定、任务规模多大，自己做或委派给团队，盯进度、守合并条件、向你汇报。
+两个 skill：编码入口 `charles-coding` 与画图规范 `charles-coding-graph`。`charles-coding` 是写代码的唯一入口，扮演负责人（lead）：判断方案是否已定、任务规模多大，自己做或委派给团队，盯进度、守合并条件、向你汇报。
 
 | 部分 | 位置 | 作用 |
 | --- | --- | --- |
@@ -36,6 +36,7 @@
 | 角色模型 | `skills/charles-coding/models.md` | 默认模型与覆盖方式 |
 | 编排引擎 | `tools/team/` | 并行调度、独立验证、证据重放、合并集成分支、PR 合并 `main`、revert |
 | 校验器 | `tools/check.sh` | 十五项机器可判定的规范检查 |
+| 画图 | `skills/charles-coding-graph/`、`tools/graph/` | 对内 ASCII（中文按两列校验对齐），对外 drawio 在线渲染导出 PNG |
 
 ## 安装
 
@@ -102,6 +103,8 @@ make sync
 
 ### 团队模式
 
+![团队流程](assets/diagrams/team-flow.png)
+
 你只和负责人对话。负责人按任务规模选择档位，并在第一句回复里说明理由：
 
 | 档位 | 适用 | 做法 |
@@ -132,6 +135,8 @@ python3 tools/team/team.py resume --repo . --task <任务id>
 python3 tools/team/team.py ship   --repo . --task <任务id> --branch agents/feature/<描述>   # 直接做模式
 python3 tools/team/team.py revert --repo . --task <任务id> --sha <合并提交> --reason <原因>
 ```
+
+![子任务状态机](assets/diagrams/subtask-states.png)
 
 运行状态、事件、每个 Agent 的输出、`BLOCKED.md`、`REPORT.md` 与 `decisions.md` 都在项目的 `.charles-coding/runs/<任务id>/` 下（已自动加入 `.git/info/exclude`）。角色模型默认 opus / sonnet，覆盖方式见 [models.md](skills/charles-coding/models.md)。
 
@@ -290,7 +295,8 @@ fork 后按需修改。规则按关注点拆在不同模块里，每条规则只
 ```
 .
 ├── skills/
-│   └── charles-coding/               # 唯一的 skill
+│   ├── charles-coding-graph/         # 画图规范：对内 ASCII，对外 drawio + PNG
+│   └── charles-coding/               # 编码入口
 │       ├── SKILL.md                  # 负责人入口：五步流程、档位、交付红线、索引
 │       ├── roles/                    # lead captain coder verifier reviewer 的职责与引擎指令
 │       ├── playbooks/                # new-project legacy-project new-feature bugfix refactor review
@@ -304,11 +310,13 @@ fork 后按需修改。规则按关注点拆在不同模块里，每条规则只
 │   ├── check.sh                      # 规范校验器，十五项检查
 │   ├── install-check.sh              # 老项目接入：装校验器与 pre-push 钩子
 │   ├── git-commands.sh               # Make 命令实现
-│   └── team/                         # 编排引擎、合并条件校验、ruleset 配置
+│   ├── team/                         # 编排引擎、合并条件校验、ruleset 配置
+│   └── graph/                        # ASCII 对齐校验、drawio 结构校验、在线导出 PNG
 ├── templates/
 │   ├── project-template/             # 新项目脚手架，含 AGENTS.md、Makefile、CI 与独立验证检查
 │   ├── module-doc.md                 # 模块文档模板
 │   └── examples/                     # 多应用仓库的用例与模块文档范例、前端范例页
+├── assets/diagrams/                  # 本仓的流程图源文件 .drawio 与导出的 PNG
 ├── test_cases/                       # 本仓自身的测试用例文档
 ├── tests/                            # 本仓自测脚本（CI 强制），tests/team/ 为引擎测试
 ├── gemini-extension.json             # Gemini CLI 扩展清单
@@ -323,13 +331,13 @@ fork 后按需修改。规则按关注点拆在不同模块里，每条规则只
 bash tests/run_tests.sh          # check.sh 回归测试，既测该报的都报，也测不该报的不报
 bash tests/check_consistency.sh  # 多处同源规则的一致性
 bash tests/check_structure.sh    # skill 完整性、版本号一致、Markdown 死链
-bash tests/run_team_tests.sh     # 编排引擎单元测试与假 Agent 端到端测试
+bash tests/run_team_tests.sh     # 编排引擎单元测试与假 Agent 端到端测试、画图工具测试
 bash tools/check.sh --all        # 本仓自身的规范校验
 ```
 
 ## 参考
 
-状态词与汇报模板改编自 dualface/ste-zh（MIT）及 ASD-STE100 写作原则。
+状态词与汇报模板改编自 dualface/ste-zh（MIT）及 ASD-STE100 写作原则。drawio 编写约定改编自 Agents365-ai/drawio-skill（MIT）。
 
 ## 许可证
 
