@@ -71,7 +71,7 @@
 ## AGENTS.md（项目级 AI 指令）
 - **每个项目根目录必须包含 `AGENTS.md`**（复数，跨工具事实标准，Claude Code / Codex / Cursor 等均优先读取），作为 AI 工具进入项目时首先读取的指令文件
 - **AGENTS.md 必须自足**：把命名、文件头、禁用字符、分层、模块文档闸门等**硬约束原文内联进去**，而非只写一句"请遵循 charles-coding Skill"。原因见下方"子 Agent 编排契约" -- 子 agent 是隔离上下文，只认它直接读到的文件，指针式引用会在转述中丢失
-- 内容至少包含：交付红线（`make verify` 全绿）、内联硬约束清单、代码编写与组织规则、已有代码修改边界、开发交流要求、`agents/feature/*` 分支策略（禁止直接推 `main`；默认不发起 PR；用户明确要求或项目 `AGENTS.md` 另有约定时以其为准）、常用命令（启动/构建/测试）
+- 内容至少包含：交付红线（`make verify` 全绿）、内联硬约束清单、代码编写与组织规则、已有代码修改边界、开发交流要求、`agents/feature/*` 分支策略（禁止直接推 `main`；AI 合并须满足 [合并条件](git.md#合并条件)）、常用命令（启动/构建/测试）
 - 完整模板见 [../../../templates/project-template/AGENTS.md](../templates/project-template/AGENTS.md)
 
 ## 子 Agent 编排契约
