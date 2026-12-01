@@ -58,8 +58,8 @@ case "${ACTION}" in
 			echo "[NG] 创建 ruleset 失败；免费账号的私有仓库不能使用 ruleset，需要公开仓库或升级 GitHub Pro" >&2
 			exit 1
 		fi
-		# 合并方式只留 squash，与 ruleset 的 allowed_merge_methods 一致
-		gh api -X PATCH "repos/${REPO}" -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false -q '"合并方式：squash=\(.allow_squash_merge) merge=\(.allow_merge_commit) rebase=\(.allow_rebase_merge)"'
+		# 合并方式只留 squash，与 ruleset 的 allowed_merge_methods 一致；PR 合并后自动删除任务分支
+		gh api -X PATCH "repos/${REPO}" -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false -F delete_branch_on_merge=true -q '"合并方式：squash=\(.allow_squash_merge) merge=\(.allow_merge_commit) rebase=\(.allow_rebase_merge)，合并后删除分支=\(.delete_branch_on_merge)"'
 		check_rules
 		;;
 	*)

@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - "feature/**"
       - "agents/**"
   pull_request:
     branches:

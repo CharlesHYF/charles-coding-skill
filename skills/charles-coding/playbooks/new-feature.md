@@ -53,5 +53,5 @@ make verify
 - 模块文档与实现一致
 - 用例文档齐备且实跑通过
 - `make verify` 全绿
-- 提交在 `agents/feature/*` 分支，无 AI 署名
+- 提交在 `agents/feature/<任务>-<n>` 分支，无 AI 署名
 - 按 [结果汇报模板](../standards/rules/reporting.md) 交付

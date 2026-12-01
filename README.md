@@ -17,7 +17,7 @@
 - 注释、文档与 AI 的交流语言一律为简体中文
 - 缩进默认 Tab（Python / Kotlin / Rust 4 空格，SQL / YAML / JSON 2 空格）
 - 集合处理一律写显式循环，禁止推导式、Stream 与集合回调链
-- AI 只提交到 `agents/feature/*` 分支；AI 可以审查与合并（含合并到 `main`），但必须满足平台强制的合并条件（CI 全绿 + 非作者且换模型的 agent 独立验证）
+- 每个任务一个 `feature/<任务>` 分支，AI 写的代码只提交到 `agents/feature/<任务>-<n>`，验证通过后合并进 `feature/<任务>` 再经 PR 合并 main；全流程自动，人工只在需要时喊停或接管；AI 可以审查与合并（含合并到 `main`），但必须满足平台强制的合并条件（CI 全绿 + 非作者且换模型的 agent 独立验证）
 - 新项目按语言生态的标准目录落地，多应用仓库用 `apps/` + `packages/`
 - 新功能编码前必须先写模块文档并评审；新增或改动对外接口、写操作、批量导入导出时必须提供压测脚本和压测报告（`test_cases/stress/report.md`）；其余情况在 `test_cases/stress/README.md` 写明 '压测：不适用' 及理由
 
@@ -132,7 +132,7 @@ python3 tools/team/team.py watch  --repo . --task <任务id>   # 跟踪需要转
 python3 tools/team/team.py status --repo .
 python3 tools/team/team.py stop   --repo . [--task <任务id>]
 python3 tools/team/team.py resume --repo . --task <任务id>
-python3 tools/team/team.py ship   --repo . --task <任务id> --branch agents/feature/<描述>   # 直接做模式
+python3 tools/team/team.py ship   --repo . --task <任务id> --branch agents/feature/<任务id>   # 直接做模式
 python3 tools/team/team.py revert --repo . --task <任务id> --sha <合并提交> --reason <原因>
 ```
 
@@ -202,7 +202,7 @@ PR 合并 main      ->  GitHub ruleset 强制：ci 与 independent-verification 
 
 规范对 AI 的提交行为有四条要求，细则见 [rules/git.md](skills/charles-coding/standards/rules/git.md)。
 
-1. **分支**：AI 只能提交到 `agents/feature/<描述>` 分支，禁止直接推 `main`；AI 可以审查与合并，但必须满足合并条件：CI 全绿、非作者 agent 的独立验证且附实跑证据、合并 `main` 经 PR 且由 GitHub ruleset 强制；平台无法强制时退回人工合并。分支名不按变更类型细分，变更类型只决定要过哪些闸门。
+1. **分支**：每个任务一个 `feature/<任务>`（只接收合并，用它对 `main` 开 PR）；AI 写的代码只提交到 `agents/feature/<任务>-<n>`，不推远端；禁止直接推 `main`。合并须满足合并条件：CI 全绿、非作者且换模型的独立验证附实跑证据、合并 `main` 经 PR 且由 GitHub ruleset 强制；平台无法强制时只开 PR。合并 main 后自动删除相关分支。分支名不按变更类型细分，变更类型只决定要过哪些闸门。
 2. **提交粒度**：一个任务交付时整理为一个 commit。重构与功能修改分开提交；纯格式化的批量改动单独提交，并把提交哈希登记进 `.git-blame-ignore-revs`。提交信息建议用 Conventional Commits。
 3. **作者身份**：author 与 committer 必须是使用者本人在本机配置的 git 身份（`git config user.name` / `user.email`）。AI 不得把自己设为作者，也不得替换成别人的身份；本机未配置时 AI 会停下来请你配置。
 4. **禁止 AI 署名**：提交信息里不得出现 `Co-Authored-By: Claude ...` 等 AI 联合署名 trailer，也不得出现 `Generated with ...` 这类生成声明。目的是让仓库的提交者与 contributor 列表里只有真人。

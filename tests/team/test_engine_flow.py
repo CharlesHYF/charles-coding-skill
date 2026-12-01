@@ -139,6 +139,10 @@ class EngineFlowTest(unittest.TestCase):
         self.assertIn("feat(demo)", remote_log)
         self.assertIn("main 更新满足合并条件", proc.stdout)
         self.assertTrue((self.box.work / ".charles-coding" / "runs" / "demo" / "REPORT.md").exists())
+        # 组员分支不上远端；合并 main 后任务分支与组员分支全部清理，运行目录保留
+        self.assertEqual(sh(self.box.remote, "git branch --list 'feature/*' 'agents/*'"), "")
+        self.assertEqual(sh(self.box.work, "git branch --list 'feature/demo' 'agents/feature/demo-*'"), "")
+        self.assertFalse((self.box.work / ".charles-coding" / "wt" / "demo" / "_integration").exists())
 
     def test_conflict_without_union_is_resolved(self) -> None:
         proc = self.run_team("conflict", [subtask("T1", []), subtask("T2", []), subtask("T3", [])], [], stop_after="tasks")
@@ -219,6 +223,8 @@ class EngineFlowTest(unittest.TestCase):
         config = self.box.config()
         shipped = self.box.team("ship", "--repo", ".", "--task", "typo", "--branch", "agents/feature/typo", "--mode", "local", "--config", str(config))
         self.assertEqual(shipped.returncode, 0, shipped.stdout[-2000:] + shipped.stderr[-1000:])
+        self.assertIn("ship_source", shipped.stdout)
+        self.assertIn("feat(typo)", sh(self.box.remote, "git log -1 --format=%s main"))
         merged = sh(self.box.remote, "git rev-parse main")
         reverted = self.box.team("revert", "--repo", ".", "--task", "typo", "--sha", merged, "--reason", "测试回滚")
         self.assertEqual(reverted.returncode, 0, reverted.stdout[-2000:])
@@ -296,8 +302,8 @@ class EngineFlowTest(unittest.TestCase):
         reset = self.box.team("reset", "--repo", ".", "--task", "resettable")
         self.assertEqual(reset.returncode, 0, reset.stdout + reset.stderr)
         self.assertFalse((self.box.work / ".charles-coding" / "runs" / "resettable").exists())
-        self.assertEqual(sh(self.box.work, "git branch --list 'agents/feature/resettable*'"), "")
-        self.assertEqual(sh(self.box.remote, "git branch --list 'agents/feature/resettable*'"), "")
+        self.assertEqual(sh(self.box.work, "git branch --list 'feature/resettable' 'agents/feature/resettable-*'"), "")
+        self.assertEqual(sh(self.box.remote, "git branch --list 'feature/resettable' 'agents/feature/resettable-*'"), "")
 
     def test_program_rejects_cycle(self) -> None:
         plan = {"program": "loop", "tasks": [
