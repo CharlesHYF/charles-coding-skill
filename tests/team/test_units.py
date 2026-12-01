@@ -155,6 +155,13 @@ class RulesInjectionTest(unittest.TestCase):
         self.assertIn("CI 失败", text)
         self.assertNotIn("{", text)
 
+    def test_doc_rules_only_when_docs_involved(self) -> None:
+        self.assertIn("不涉及文档与图", support.doc_rules(["pkg/a.py"], "实现函数"))
+        rules = support.doc_rules(["pkg/a.py"], "同时更新 README 并画架构图")
+        self.assertIn("check_ascii.py", rules)
+        self.assertNotIn("<skill 目录>", rules)
+        self.assertTrue(support.needs_doc_rules(["docs/modules/a.md"], ""))
+
     def test_markdown_section(self) -> None:
         text = "# 标题\n\n## 甲\n内容甲\n\n## 乙\n内容乙\n"
         self.assertEqual(support.markdown_section(text, "甲"), "内容甲")

@@ -36,7 +36,7 @@ metadata:
    ```bash
    python3 <skill 目录>/tools/graph/validate_drawio.py <名称>.drawio
    ```
-3. 在线渲染并导出 PNG（无头 Chrome 打开 diagrams.net 在线查看器，按图的实际边界截取 2 倍清晰度；不需要安装 draw.io 桌面版）：
+3. 在线渲染并导出 PNG（无头 Chromium 内核浏览器打开 diagrams.net 在线查看器，按图的实际边界截取 2 倍清晰度；支持 Chrome、Edge、Brave、Chromium，可用 `CHROME_PATH` 指定；不需要安装 draw.io 桌面版）：
    ```bash
    node <skill 目录>/tools/graph/export_png.mjs <名称>.drawio <名称>.png
    ```

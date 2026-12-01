@@ -733,7 +733,7 @@ class Run:
             acceptance="\n".join(acceptance_lines), files=", ".join(task["files"]), shared_files=", ".join(self.state["shared_files"]) or "无",
             hard_rules=support.hard_rules(), language_rules=support.language_rules(task["files"]),
             change_type=task.get("change_type", "new-feature"), playbook=support.playbook(task.get("change_type", "new-feature")),
-            ci_command=self.config["ci_command"], extra=extra,
+            doc_rules=support.doc_rules(task["files"], task["spec"]), ci_command=self.config["ci_command"], extra=extra,
         )
         for fault in self.config["faults"].get(task["id"], []):
             if fault.startswith("misread_once|") and fault not in task.setdefault("faults_done", []):
@@ -857,10 +857,52 @@ class Run:
         if outside:
             problems.append(f"越界修改了范围外文件：{', '.join(outside)}")
         problems.extend(self.commit_problems(worktree, base))
+        problems.extend(self.graph_problems(worktree, changed))
         if problems:
             self.bump(task, "ci_fail", "本地 CI 闸门未通过", "\n\n".join(problems))
             return
         self.set_task_state(task, "VERIFYING", "本地 CI 闸门通过")
+
+    def graph_problems(self, worktree: pathlib.Path, changed: list[str]) -> list[str]:
+        """
+        文档与图的机器检查：改动的 Markdown 跑 ASCII 对齐校验；改动的 .drawio 跑结构校验、必须同时提交同名 PNG，并在线渲染核对标签
+        """
+        problems: list[str] = []
+        markdown: list[str] = []
+        drawio: list[str] = []
+        for path in changed:
+            if not (worktree / path).exists():
+                continue
+            if path.endswith(".md"):
+                markdown.append(path)
+            elif path.endswith(".drawio"):
+                drawio.append(path)
+        if markdown:
+            proc = support.run_cmd([sys.executable, str(support.GRAPH_TOOLS / "check_ascii.py"), *markdown], worktree)
+            if proc.returncode != 0:
+                problems.append(f"ASCII 图未对齐：\n{support.tail(proc.stdout, 20)}")
+        if not drawio:
+            return problems
+        proc = support.run_cmd([sys.executable, str(support.GRAPH_TOOLS / "validate_drawio.py"), *drawio], worktree)
+        if proc.returncode != 0:
+            problems.append(f".drawio 结构校验未通过：\n{support.tail(proc.stdout, 20)}")
+        for path in drawio:
+            png = str(pathlib.Path(path).with_suffix(".png"))
+            if png not in changed:
+                problems.append(f"{path} 有改动但同名 PNG {png} 没有一起更新，先用 export_png.mjs 导出再提交")
+        if not self.config.get("graph_export_check", True):
+            return problems
+        for path in drawio:
+            check_png = self.run_dir / "graph-check.png"
+            export = support.run_cmd(["node", str(support.GRAPH_TOOLS / "export_png.mjs"), path, str(check_png)], worktree, timeout=180)
+            if export.returncode == 0:
+                continue
+            if "以下标签未在渲染结果中出现" in export.stdout:
+                problems.append(f"{path} 在线渲染缺少标签：\n{support.tail(export.stdout, 5)}")
+            else:
+                # 本机没有 Chromium 内核浏览器或无法联网属于环境问题，记录后不阻塞代码合并
+                self.event("graph_export_skipped", file=path, reason=support.tail(export.stdout + export.stderr, 3))
+        return problems
 
     def commit_problems(self, worktree: pathlib.Path, base: str) -> list[str]:
         """
