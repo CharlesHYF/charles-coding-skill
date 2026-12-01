@@ -30,7 +30,7 @@ metadata:
    | 项目 | 一个大目标或多个任务 | 你把目标拆成任务清单，`team.py program` 按依赖调度，每个任务一个组长或组员，main 的合并串行排队 |
 
 4. **启动并盯进度**：引擎在后台运行，用 `team.py watch` 跟踪，把关键事件一句话转述给用户
-5. **处理停下与汇报**：读 `BLOCKED.md` 处理停下；完成后读 `REPORT.md`，按 [汇报规范](standards/rules/reporting.md) 交付
+5. **处理失败与汇报**：失败先在团队内消化（组员修、组长派修复），停下交给你处理；只有需要用户的决定、账号权限费用凭据或对外操作时才交给用户；完成后读 `REPORT.md`，按 [汇报规范](standards/rules/reporting.md) 交付
 
 引擎位置：本 `SKILL.md` 所在目录下的 `tools/team/team.py`，执行前先解析为绝对路径。
 
@@ -65,7 +65,7 @@ metadata:
 | 角色 | 文件 | 由谁运行 |
 | --- | --- | --- |
 | lead 负责人 | [roles/lead.md](roles/lead.md) | 用户当前会话中的 Agent |
-| captain 组长 | [roles/captain-plan.md](roles/captain-plan.md)、[roles/captain-review.md](roles/captain-review.md) | 编排引擎 |
+| captain 组长 | [roles/captain-plan.md](roles/captain-plan.md)、[roles/captain-review.md](roles/captain-review.md)、[roles/captain-triage.md](roles/captain-triage.md) | 编排引擎 |
 | coder 组员 | [roles/coder.md](roles/coder.md) | 编排引擎 |
 | verifier 验证者 | [roles/verifier.md](roles/verifier.md) | 编排引擎，模型必须与组员不同 |
 | reviewer 审查者 | [roles/reviewer.md](roles/reviewer.md) | 编排引擎，模型必须与组员不同 |

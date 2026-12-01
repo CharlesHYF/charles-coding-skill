@@ -75,6 +75,8 @@ def act_coder(prompt: str) -> None:
     match = re.search(r"负责子任务 (\w+)：", prompt)
     subtask = match.group(1) if match else "T1"
     attempt = bump(f"coder-{subtask}")
+    if "负责人补充说明" in prompt:
+        (pathlib.Path(os.environ["FAKE_STATE_DIR"]) / f"note-{subtask}.seen").write_text("1")
     if "引擎已经把集成分支" in prompt:
         resolve_conflicts()
         git("add", "-A")
@@ -127,6 +129,9 @@ def act_review(prompt: str, role_key: str) -> None:
     match = re.search(r"被验证的子任务：(\w+)", prompt)
     subtask = match.group(1) if match else role_key
     attempt = bump(f"review-{subtask}")
+    if role_key == "captain" and "review_fail_captain" in scenario() and attempt == 1:
+        emit({"verdict": "fail", "findings": [{"severity": "blocking", "file": "pkg/t1.py", "line": 1, "description": "跨组件接口不一致", "evidence": "探测测试 test_api"}], "commands": [{"cmd": "make verify", "exit_code": 0}]})
+        return
     if f"verify_fail_{subtask}" in scenario() and attempt == 1:
         emit({"verdict": "fail", "findings": [{"severity": "blocking", "file": "pkg/x.py", "line": 1, "description": "返回值不符合方案", "evidence": "探测测试 test_value"}], "commands": [{"cmd": "make verify", "exit_code": 0}]})
         return
@@ -144,7 +149,9 @@ def main() -> int:
     prompt = args[args.index("-p") + 1]
     if os.environ.get("FAKE_SLEEP"):
         time.sleep(float(os.environ["FAKE_SLEEP"]))
-    if "你是组长（captain），负责把一个任务拆给组员" in prompt:
+    if "负责分析下面的失败" in prompt:
+        emit({"tasks": [{"title": "修复 review 问题", "files": ["*"], "spec": "按失败详情修复", "acceptance": ["复现测试通过"]}], "decisions": [{"question": "根因", "choice": "实现缺陷", "reason": "探测测试失败"}]})
+    elif "你是组长（captain），负责把一个任务拆给组员" in prompt:
         emit(json.loads(pathlib.Path(os.environ["FAKE_PLAN"]).read_text(encoding="utf-8")))
     elif "你是组员（coder）" in prompt:
         act_coder(prompt)

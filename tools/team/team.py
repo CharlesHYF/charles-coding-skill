@@ -75,7 +75,10 @@ def cmd_resume(args: argparse.Namespace) -> int:
         if task["state"] in ("BLOCKED", "CANCELLED"):
             for key in task["counters"]:
                 task["counters"][key] = 0
-            run.set_task_state(task, "PENDING", "人工 resume，计数清零")
+            # 负责人的补充说明作为失败信息交给组员，下一次编码时出现在指令里
+            if args.note and task["state"] == "BLOCKED":
+                task["feedback"] = f"负责人补充说明：{args.note}\n\n{task.get('feedback', '')}"
+            run.set_task_state(task, "PENDING", "负责人 resume，计数清零")
     if run.state.get("run_state") in ("BLOCKED", "STOPPED"):
         run.state["run_state"] = "RESUMING"
         run.save()
@@ -286,6 +289,7 @@ def build_parser() -> argparse.ArgumentParser:
         command = sub.add_parser(name)
         command.add_argument("--repo", required=True)
         command.add_argument("--task", required=True)
+    sub.choices["resume"].add_argument("--note", default="", help="负责人给停下的组员的补充说明")
     for name in ("status", "stop"):
         command = sub.add_parser(name)
         command.add_argument("--repo", required=True)
