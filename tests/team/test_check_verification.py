@@ -151,6 +151,29 @@ class CheckVerificationTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("不是", proc.stdout)
 
+    def test_missing_verifier_reported_not_crashed(self) -> None:
+        sh(self.repo, "git switch -q -c t1 && echo 1 > t1.txt && git add -A && git commit -qm t1")
+        head = sh(self.repo, "git rev-parse HEAD")
+        body = json.loads(evidence("task-verifier", head, "coder:1", "verifier:1", base_sha=self.base))
+        del body["verifier"]
+        self.note(head, json.dumps(body))
+        proc = self.check(head)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("缺少验证者身份", proc.stdout)
+        self.assertNotIn("Traceback", proc.stderr)
+
+    def test_revert_target_not_executed_as_shell(self) -> None:
+        sh(self.repo, "git switch -q -c rv && echo x > x.txt && git add -A && git commit -qm x")
+        head = sh(self.repo, "git rev-parse HEAD")
+        marker = self.repo / "injected"
+        body = json.loads(evidence("revert-verifier", head, "orchestrator:git-revert", "orchestrator:mechanical"))
+        body["reverts"] = f"HEAD; touch {marker}"
+        self.note(head, json.dumps(body))
+        proc = self.check(head)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("不存在", proc.stdout)
+        self.assertFalse(marker.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

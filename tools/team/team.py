@@ -2,7 +2,7 @@
 """
 charles-coding 编排引擎命令行入口：启动、恢复、查看、跟踪、喊停、直接做模式合并与回滚
 创建日期：2026-12-01
-修改日期：2026-12-01
+修改日期：2026-12-02
 """
 
 import argparse
@@ -96,7 +96,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         sys.stdout.write("没有任何运行\n")
         return engine.EXIT_DONE
     for run_dir in sorted(root.iterdir()):
-        if args.task and run_dir.name != args.task:
+        # _reset 是重置后的归档目录，不是运行
+        if run_dir.name.startswith("_") or (args.task and run_dir.name != args.task):
             continue
         state_path = run_dir / "state.json"
         state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
@@ -249,8 +250,14 @@ def cmd_reset(args: argparse.Namespace) -> int:
             support.run_cmd(["git", "branch", "-D", branch], repo)
             support.run_cmd(["git", "push", "origin", "--delete", branch], repo)
             removed.append(branch)
-    shutil.rmtree(run_dir, ignore_errors=True)
-    sys.stdout.write(f"[OK] 已重置 {args.task}，删除分支：{', '.join(removed) or '无'}\n")
+    archived = ""
+    if run_dir.exists():
+        # 日志与报告是排查依据，移到 runs/_reset/ 归档而不是删除
+        archive = runs_root(repo) / "_reset" / f"{args.task}-{time.strftime('%Y%m%d-%H%M%S')}"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(run_dir), str(archive))
+        archived = f"，原运行目录已归档到 {archive}"
+    sys.stdout.write(f"[OK] 已重置 {args.task}，删除分支：{', '.join(removed) or '无'}{archived}\n")
     return engine.EXIT_DONE
 
 

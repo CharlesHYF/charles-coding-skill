@@ -1,6 +1,6 @@
 # 老项目接入规范
 
-> 给已有代码库接入规范时使用。核心原则：**新代码严格，存量不阻塞**。全量开检会产生几百条违规而无法交付，那等于没接入。
+> 给已有代码库接入规范时使用，包括团队模式。核心原则：**新代码严格，存量不阻塞**。全量开检会产生几百条违规而无法交付，那等于没接入。
 
 ## 前置阅读
 - [交付红线](../SKILL.md)
@@ -19,12 +19,14 @@ bash tools/check.sh > /tmp/baseline.txt 2>&1 || true
 
 ### 2. 装增量模式的校验器
 ```bash
-bash tools/install-check.sh <项目路径>
+bash tools/install-check.sh <项目路径> --github
 ```
-它会做三件事：
-- 复制 `check.sh` 到 `scripts/`
-- 在 `Makefile` 补 `lint` / `verify` / `verify-all` 目标，其中 `verify` 默认走 `--changed` 增量
-- 装 `scripts/hooks/pre-push` 并配置 `core.hooksPath`
+它会做这些事：
+- 复制 `check.sh` 到 `scripts/`；项目没有 `scripts/test.sh` 时复制脚手架的测试入口（按构建文件识别生态，`requirements.txt` / `setup.py` 布局的老 Python 项目有测试文件就执行，不设覆盖率门槛）
+- 没有 `Makefile` 时创建；已有 `Makefile` 只追加缺失的目标：没有 `verify` 就补 `lint` / `verify` / `verify-all`（`verify` 走 `--changed` 增量）；项目已有自己的 `verify` 时不改它，另加 `ci` 目标，团队模式用 `--ci-command "make ci"`，并写进 `AGENTS.md`
+- 主干的规范校验也改为增量：`pre-push` 推主干与 `verify.yml` 主干 push 都只查本次改动（`TRUNK_SCOPE=changed`），否则存量违规会让每次合并后的主干检查失败并触发回滚；存量清零后改回 `all`
+- 装 `scripts/hooks/pre-push`；项目已有钩子管理（husky、lefthook、pre-commit 或自定义 `core.hooksPath`）时不改钩子路径，避免原有钩子静默失效，需要时在原有 pre-push 里调用它
+- `--github`：复制独立验证 workflow 与证据校验脚本；项目没有名为 `ci` 的 job 时复制脚手架的 `verify.yml`。workflow 里的分支按项目默认分支替换，默认分支是 `master` 也不用改；编排引擎同样取远端默认分支
 
 ### 3. 确认增量范围正确
 ```bash
@@ -38,11 +40,13 @@ bash scripts/check.sh --changed
 
 ### 4. 补必需文件
 老项目通常缺这几样，逐个补齐：
-- `AGENTS.md`：按 [模板](../templates/project-template/AGENTS.md) 生成，内联硬约束清单
+- `AGENTS.md`：按 [模板](../templates/project-template/AGENTS.md) 生成，内联硬约束清单；模板里的分支名换成项目默认分支，删掉项目没有的命令（如 `make docker-dev`、`scripts/setup.sh`），末尾补一节本项目说明：默认分支、CI 命令、存量违规基线、测试依赖的限制、仓库能否使用 ruleset
 - `.editorconfig` / `.gitattributes`：从脚手架复制，按项目实际语言调整缩进
 - `docs/modules/` 与 `test_cases/` 目录骨架
 - CI：项目没有 CI 配置时问用户是否需要，按 [编码前检查 CI](../standards/rules/process.md) 处理，答复记进 `AGENTS.md`
-- GitHub 合并条件：复制模板的 `independent-verification.yml` 与 `.github/scripts/check_verification.py`，执行 `tools/team/setup_github.sh <owner/name> --apply`；项目原有 CI 的汇总 job 需要命名为 `ci`，作为 required check
+- GitHub 合并条件：第 2 步的 `--github` 已复制所需文件，提交后执行 `tools/team/setup_github.sh <owner/name> --apply`。免费账号的私有仓库不能使用 ruleset，此时只开 PR、不合并默认分支，是否公开或升级由用户决定
+- 测试依赖：CI 的测试 job 只装语言工具链，项目依赖（`pip install -r requirements.txt`、`npm ci` 等）按项目实际补进 `verify.yml`；依赖装不上（需要系统库）时，测试只覆盖不依赖它们的代码，并在 `AGENTS.md` 写明
+- 没有任何测试：`make verify` 会失败，这是有意的。接入提交里先给第一个要改动的模块补特征测试（固定现有行为的测试），不用 `ALLOW_NO_TESTS=1` 绕过
 
 ### 5. 给存量违规排优先级
 不要一次性全改。按这个顺序分批处理，每批一个独立提交：

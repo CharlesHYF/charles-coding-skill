@@ -2,7 +2,7 @@
 """
 编排引擎状态机：组长拆分、组员并行编码、独立验证、合并集成分支、PR 合并 main、revert
 创建日期：2026-12-01
-修改日期：2026-12-01
+修改日期：2026-12-02
 """
 
 import concurrent.futures
@@ -44,11 +44,15 @@ DENIED_TOOLS = [
     "Bash(rm -rf:*)", "Bash(sudo:*)", "Bash(curl:*)", "Bash(wget:*)", "Agent", "WebFetch", "WebSearch",
 ]
 
+# 隔离用户级配置：不加载用户设置里的 hook 与插件、全局 CLAUDE.md、已安装的 skill 与 MCP，角色只按引擎内联的规范工作
+AGENT_ISOLATION_FLAGS = ["--setting-sources", "project,local", "--disable-slash-commands", "--strict-mcp-config"]
+
 # 会话显示名中的角色名，用户在会话列表里看到的是"角色 任务 子任务"而不是会话编号
 ROLE_NAMES: dict[str, str] = {"captain": "组长", "coder": "组员", "verifier": "验证者", "reviewer": "审查者"}
 
+# base_branch 留空时取远端默认分支，老项目的 master 不需要额外配置
 DEFAULT_CONFIG: dict[str, Any] = {
-    "base_branch": "main",
+    "base_branch": "",
     "remote": "origin",
     "mode": "github",
     "github_repo": "",
@@ -212,6 +216,8 @@ class Run:
                 config[key].update(value)
             else:
                 config[key] = value
+        if not config["base_branch"]:
+            config["base_branch"] = support.detect_base_branch(self.repo, config["remote"])
         if not config["github_repo"] and config["mode"] == "github":
             config["github_repo"] = support.detect_github_repo(self.repo)
         (self.run_dir / "config.json").write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -318,21 +324,29 @@ class Run:
 
     # ---------------------- Agent 调用 ----------------------
 
-    def run_agent(self, role: str, key: str, prompt: str, cwd: pathlib.Path, schema: dict[str, Any] | None, timeout_override: float | None = None) -> dict[str, Any]:
+    def build_agent_command(self, role: str, key: str, prompt: str, schema: dict[str, Any] | None) -> list[str]:
         """
-        以无头模式启动一个角色，返回执行结果、费用与 token
+        组装无头 Agent 的命令行：模型、权限、工具白名单与用户级配置隔离
         """
         model = self.models[role]["model"]
         effort = self.models[role]["effort"]
-        timeout = timeout_override or self.config["timeouts_s"][role]
         cmd = list(self.config["agent_command"]) + [
             "-p", prompt, "--name", self.session_name(role, key), "--model", model, "--output-format", "json", "--no-session-persistence",
-            "--permission-mode", "dontAsk", "--allowedTools", *AGENT_TOOLS, "--disallowedTools", *DENIED_TOOLS,
+            "--permission-mode", "dontAsk", *AGENT_ISOLATION_FLAGS, "--allowedTools", *AGENT_TOOLS, "--disallowedTools", *DENIED_TOOLS,
         ]
         if effort:
             cmd += ["--effort", effort]
         if schema is not None:
             cmd += ["--json-schema", json.dumps(schema)]
+        return cmd
+
+    def run_agent(self, role: str, key: str, prompt: str, cwd: pathlib.Path, schema: dict[str, Any] | None, timeout_override: float | None = None) -> dict[str, Any]:
+        """
+        以无头模式启动一个角色，返回执行结果、费用与 token
+        """
+        model = self.models[role]["model"]
+        timeout = timeout_override or self.config["timeouts_s"][role]
+        cmd = self.build_agent_command(role, key, prompt, schema)
         log_dir = self.run_dir / "logs"
         log_dir.mkdir(exist_ok=True)
         log_path = log_dir / f"{key}.json"

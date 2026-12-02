@@ -303,6 +303,8 @@ class EngineFlowTest(unittest.TestCase):
         reset = self.box.team("reset", "--repo", ".", "--task", "resettable")
         self.assertEqual(reset.returncode, 0, reset.stdout + reset.stderr)
         self.assertFalse((self.box.work / ".charles-coding" / "runs" / "resettable").exists())
+        archived = list((self.box.work / ".charles-coding" / "runs" / "_reset").glob("resettable-*/BLOCKED.md"))
+        self.assertEqual(len(archived), 1, "重置后原运行的报告与日志要归档")
         self.assertEqual(sh(self.box.work, "git branch --list 'feature/resettable' 'agents/feature/resettable-*'"), "")
         self.assertEqual(sh(self.box.remote, "git branch --list 'feature/resettable' 'agents/feature/resettable-*'"), "")
 
