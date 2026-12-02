@@ -2,7 +2,7 @@
 """
 编排引擎的基础能力：命令执行、git 操作、角色模型配置、规范原文抽取与提示词渲染
 创建日期：2026-12-01
-修改日期：2026-12-01
+修改日期：2026-12-02
 """
 
 import datetime
@@ -15,6 +15,8 @@ from typing import Any
 TEAM_DIR = pathlib.Path(__file__).resolve().parent
 NOTES_REF = "refs/notes/charles-coding-verify"
 STATE_DIR_NAME = ".charles-coding"
+# 验证者写探测测试的目录，与 roles/verifier.md 一致
+PROBE_DIR_NAME = "verify_probe"
 
 # 角色模型默认值，与 skill 目录下 models.md 保持一致
 DEFAULT_MODELS: dict[str, str] = {
@@ -258,20 +260,33 @@ def detect_github_repo(repo: pathlib.Path) -> str:
     return ""
 
 
+def detect_base_branch(repo: pathlib.Path, remote: str) -> str:
+    """
+    取远端的默认分支（refs/remotes/<remote>/HEAD 指向的分支），取不到时依次看远端有没有 main、master
+    """
+    head = git(repo, "symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD", check=False)
+    if head.startswith(f"{remote}/"):
+        return head[len(remote) + 1:]
+    for name in ("main", "master"):
+        if git(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/{name}", check=False):
+            return name
+    return "main"
+
+
 def ensure_excluded(repo: pathlib.Path) -> None:
     """
-    把引擎状态目录写进 .git/info/exclude，避免被误提交
+    把引擎状态目录与验证者的探测测试目录写进 .git/info/exclude：避免被误提交，增量规范校验也不把探测文件当成改动
     """
     exclude = pathlib.Path(git(repo, "rev-parse", "--git-common-dir"))
     if not exclude.is_absolute():
         exclude = repo / exclude
     exclude = exclude / "info" / "exclude"
     exclude.parent.mkdir(parents=True, exist_ok=True)
-    current = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
-    entry = f"{STATE_DIR_NAME}/"
-    if entry not in current.splitlines():
-        with exclude.open("a", encoding="utf-8") as handle:
-            handle.write(("\n" if current and not current.endswith("\n") else "") + entry + "\n")
+    for entry in (f"{STATE_DIR_NAME}/", f"{PROBE_DIR_NAME}/"):
+        current = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+        if entry not in current.splitlines():
+            with exclude.open("a", encoding="utf-8") as handle:
+                handle.write(("\n" if current and not current.endswith("\n") else "") + entry + "\n")
 
 
 def set_union_attributes(repo: pathlib.Path, paths: list[str]) -> None:

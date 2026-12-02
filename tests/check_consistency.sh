@@ -403,6 +403,26 @@ expect_in_file "tools/team/ruleset-main.json" '"context": "independent-verificat
 expect_in_file "templates/project-template/.github/workflows/verify.yml" "name: ci" "脚手架 CI 有名为 ci 的汇总 job"
 expect_in_file "templates/project-template/.github/workflows/independent-verification.yml" "name: independent-verification" "独立验证 workflow 的 job 名为 independent-verification"
 
+# 验证者探测测试目录：角色指令与引擎的忽略规则一致
+expect_in_file "skills/charles-coding/roles/verifier.md" "verify_probe/" "验证者指令写明探测测试目录"
+expect_in_file "tools/team/support.py" 'PROBE_DIR_NAME = "verify_probe"' "引擎忽略同一个探测测试目录"
+
+# README 规范与脚手架 README 同源：章节顺序一致，中文默认、英文可选
+README_RULES="skills/charles-coding/standards/domains/docs-markdown.md"
+TEMPLATE_README="templates/project-template/README.md"
+expect_in_file "${README_RULES}" "README.en.md" "README 规范写明英文版放 README.en.md"
+expect_in_file "${README_RULES}" '`README.md` 默认用中文' "README 规范写明默认中文"
+expect_in_file "${TEMPLATE_README}" '<h1 align="center">' "脚手架 README 标题居中"
+readme_order=$(grep -E '^## ' "${TEMPLATE_README}" | tr '\n' ' ')
+if [ "${readme_order}" = "## 简介 ## 特性 ## 架构 ## 快速开始 ## 使用 ## 文档 ## 开发 ## 贡献 ## 许可证 " ]; then
+	pass "脚手架 README 章节顺序与规范一致"
+else
+	fail "脚手架 README 章节顺序与规范不一致: ${readme_order}"
+fi
+for section in "## 简介" "## 特性" "## 快速开始" "## 使用" "## 文档" "## 开发" "## 贡献" "## 许可证"; do
+	expect_in_file "${README_RULES}" "\`${section}\`" "README 规范列出 ${section}"
+done
+
 echo "==============================="
 echo "通过 ${PASS_COUNT} 项，失败 ${FAIL_COUNT} 项"
 

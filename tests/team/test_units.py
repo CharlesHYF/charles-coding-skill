@@ -2,7 +2,7 @@
 """
 编排引擎单元测试：计划校验、合并预留、角色模型配置、规范原文抽取与提示词渲染
 创建日期：2026-12-01
-修改日期：2026-12-01
+修改日期：2026-12-02
 """
 
 import pathlib
@@ -108,6 +108,24 @@ class ModelConfigTest(unittest.TestCase):
         problems = support.model_conflicts(models)
         self.assertEqual(len(problems), 1)
         self.assertIn("verifier", problems[0])
+
+
+class AgentCommandTest(unittest.TestCase):
+    """
+    无头 Agent 命令行：隔离用户级配置，只留引擎允许的工具
+    """
+
+    def test_isolated_from_user_config(self) -> None:
+        run_obj = engine.Run(pathlib.Path("/tmp/shop-repo"), "cart")
+        run_obj.config = {"agent_command": ["claude"], "title": "购物车"}
+        run_obj.models = {"coder": {"model": "sonnet", "effort": "high"}}
+        cmd = run_obj.build_agent_command("coder", "T1-code-1", "做事", None)
+        self.assertIn("--disable-slash-commands", cmd)
+        self.assertIn("--strict-mcp-config", cmd)
+        self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "project,local")
+        self.assertEqual(cmd[cmd.index("--permission-mode") + 1], "dontAsk")
+        self.assertEqual(cmd[cmd.index("--effort") + 1], "high")
+        self.assertNotIn("Skill", cmd[cmd.index("--allowedTools") + 1:cmd.index("--disallowedTools")])
 
 
 class SessionNameTest(unittest.TestCase):

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 检查或配置 GitHub 仓库 main 的合并条件 ruleset
+# 检查或配置 GitHub 仓库默认分支（main 或 master）的合并条件 ruleset
 # 创建日期：2026-12-01
-# 修改日期：2026-12-01
+# 修改日期：2026-12-02
 set -euo pipefail
 
 # 用法：setup_github.sh <owner/name> --check | --apply
@@ -16,16 +16,18 @@ if [ -z "${REPO}" ]; then
 fi
 
 visibility="$(gh api "repos/${REPO}" -q .visibility)"
-echo "仓库可见性：${visibility}"
+# ruleset 的条件是 ~DEFAULT_BRANCH，老项目的默认分支可能是 master
+BASE="$(gh api "repos/${REPO}" -q .default_branch)"
+echo "仓库可见性：${visibility}，默认分支：${BASE}"
 
-# 检查 main 上生效的规则是否满足合并条件
+# 检查默认分支上生效的规则是否满足合并条件
 check_rules() {
 	local types contexts missing=""
-	if ! types="$(gh api "repos/${REPO}/rules/branches/main" --jq '[.[].type] | join(" ")' 2>&1)"; then
-		echo "[NG] 无法读取 main 的规则：${types}"
+	if ! types="$(gh api "repos/${REPO}/rules/branches/${BASE}" --jq '[.[].type] | join(" ")' 2>&1)"; then
+		echo "[NG] 无法读取 ${BASE} 的规则：${types}"
 		return 1
 	fi
-	contexts="$(gh api "repos/${REPO}/rules/branches/main" --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context] | join(" ")')"
+	contexts="$(gh api "repos/${REPO}/rules/branches/${BASE}" --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context] | join(" ")')"
 	for rule_type in pull_request non_fast_forward deletion required_status_checks; do
 		case " ${types} " in
 			*" ${rule_type} "*) ;;
@@ -39,10 +41,10 @@ check_rules() {
 		esac
 	done
 	if [ -n "${missing}" ]; then
-		echo "[NG] main 缺少合并条件：${missing}"
+		echo "[NG] ${BASE} 缺少合并条件：${missing}"
 		return 1
 	fi
-	echo "[OK] main 的合并条件已由 ruleset 强制"
+	echo "[OK] ${BASE} 的合并条件已由 ruleset 强制"
 	return 0
 }
 

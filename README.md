@@ -1,3 +1,6 @@
+<h1 align="center">charles-coding</h1>
+<p align="center">给 AI 编程工具用的全栈编码规范与多 Agent 编排引擎</p>
+
 <div align="center">
 
 <img src="assets/banner.png" alt="charles-coding" width="880">
@@ -6,12 +9,12 @@
 
 </div>
 
+## 简介
 一套给 AI 编程工具使用的全栈编码规范，以 Skill 形式分发，适用于 Claude Code、Codex、Cursor、Gemini CLI 等主流工具。
 
 覆盖 Java / Kotlin / Python / Go / Rust / TypeScript / JavaScript / HTML / CSS / SQL / Node.js / Vue 3 / React / Android / Web 前端，内容包括标准目录结构、分层架构与解耦、命名与注释、变更类型闸门、测试要求、Git 分支与交付规范，附带一个违规即 fail 的规范校验器，以及一个多 Agent 编排引擎：你只和一个 Agent 对话，它判断自己做还是委派给团队，合并 `main` 由 GitHub ruleset 把关。
 
-## 设计取向
-
+### 设计取向
 这套规范有明确的取向，以下几条与常见做法不同：
 
 - 注释、文档与 AI 的交流语言一律为简体中文
@@ -23,8 +26,7 @@
 
 需要调整时，fork 后修改对应的规则模块，见 [自定义](#自定义)。
 
-## 组成
-
+## 特性
 两个 skill：编码入口 `charles-coding` 与画图规范 `charles-coding-graph`。`charles-coding` 是写代码的唯一入口，扮演负责人（lead）：判断方案是否已定、任务规模多大，自己做或委派给团队，盯进度、守合并条件、向你汇报。
 
 | 部分 | 位置 | 作用 |
@@ -38,8 +40,8 @@
 | 校验器 | `tools/check.sh` | 十五项机器可判定的规范检查 |
 | 画图 | `skills/charles-coding-graph/`、`tools/graph/` | 对内 ASCII（中文按两列校验对齐），对外 drawio 在线渲染导出 PNG |
 
-## 安装
-
+## 快速开始
+### 安装
 先把仓库克隆到本地：
 
 skill 依赖软链，Windows 需开启 git 的 `core.symlinks`。
@@ -48,7 +50,7 @@ skill 依赖软链，Windows 需开启 git 的 `core.symlinks`。
 git clone https://github.com/CharlesHYF/charles-coding-skill.git ~/charles-coding-skill
 ```
 
-### Claude Code / Codex / Qoder / Trae / Rovo Dev
+#### Claude Code / Codex / Qoder / Trae / Rovo Dev
 
 进入仓库后执行，自动检测已存在的 Agent 并复制安装 `charles-coding`；同名 skill 会被替换，以前版本留下的 `charles-coding-*` 目录会被清理：
 
@@ -71,11 +73,11 @@ make rebase main
 
 发布命令需要已登录的 GitHub CLI，触发远程 main 上的 `release.yml`；验证通过后覆盖同名发布分支和标签。
 
-### 如何调用 skill
+#### 如何调用 skill
 
 在 Claude Code 中，运行 `make sync` 安装后输入 `/charles-coding <任务>` 调用；在 Codex 中输入 `$charles-coding`，也可以直接在对话中说明使用该 skill。
 
-### Gemini CLI
+#### Gemini CLI
 
 ```bash
 git clone https://github.com/CharlesHYF/charles-coding-skill.git ~/.gemini/extensions/charles-coding
@@ -83,12 +85,11 @@ git clone https://github.com/CharlesHYF/charles-coding-skill.git ~/.gemini/exten
 
 扩展清单是仓库根目录的 `gemini-extension.json`，上下文文件是 `AGENTS.md`。
 
-### 其他工具
+#### 其他工具
 
 不支持 skill 目录的工具，把 `skills/charles-coding/SKILL.md` 的内容作为 system prompt 注入即可。
 
-## 更新
-
+### 更新
 ```bash
 cd ~/charles-coding-skill
 git pull origin main
@@ -98,7 +99,6 @@ make sync
 `make sync` 使用复制方式安装，拉取更新后需要再次运行才能更新已安装的 skill。
 
 ## 使用
-
 装好后不需要额外操作。AI 工具会根据 skill 的 description 自动匹配，也可以手动调用 `/charles-coding <任务>`。
 
 ### 团队模式
@@ -160,8 +160,7 @@ bash ~/charles-coding-skill/tools/install-check.sh <项目路径>
 
 开始编码前，AI 会检查项目里是否有 CI 配置。没有时会问一次是否需要，回答"不需要"后会记进项目的 `AGENTS.md`，之后的会话不再重复询问。
 
-## 规范校验器
-
+### 规范校验器
 `tools/check.sh` 把规范里能机器判定的规则做成检查，违规时退出码非 0，共十五项：
 
 ```bash
@@ -189,8 +188,7 @@ bash tools/check.sh --changed    # 只查本次改动（老项目与日常迭代
 
 豁免分两级：文件级写进 `.checkignore`，行级在注释里加 `check-ignore` 标记。文档里的反例和测试 fixture 用它放行。
 
-## 交付闸门
-
+### 交付闸门
 ```
 push agents/**    ->  pre-push 钩子跑增量校验，云端 CI 再查一次
 子任务合并集成分支  ->  引擎跑 CI + 范围检查 + 提交信息检查，换模型的验证者独立验证，证据经重放后写入 refs/notes
@@ -200,8 +198,7 @@ PR 合并 main      ->  GitHub ruleset 强制：ci 与 independent-verification 
 
 `ci` 是脚手架 `verify.yml` 的汇总 job，`independent-verification` 读取证据并校验验证者不是作者。实测记录见设计文档中的平台规则探测：直推、强推、CI 失败的 PR、无证据的 PR、手工伪造的 status、`--admin` 合并都会被 GitHub 拒绝。
 
-## Git 提交约定
-
+### Git 提交约定
 规范对 AI 的提交行为有四条要求，细则见 [rules/git.md](skills/charles-coding/standards/rules/git.md)。
 
 1. **分支**：每个任务一个 `feature/<任务>`（只接收合并，用它对 `main` 开 PR）；AI 写的代码只提交到 `agents/feature/<任务>-<n>`，不推远端；禁止直接推 `main`。合并须满足合并条件：CI 全绿、非作者且换模型的独立验证附实跑证据、合并 `main` 经 PR 且由 GitHub ruleset 强制；平台无法强制时只开 PR。合并 main 后自动删除相关分支。分支名不按变更类型细分，变更类型只决定要过哪些闸门。
@@ -211,8 +208,7 @@ PR 合并 main      ->  GitHub ruleset 强制：ci 与 independent-verification 
 
 第 4 条有机器检查：脚手架和本仓的 CI 都带"提交信息扫描"任务，提交信息中出现 Claude / GPT / Copilot / Cursor / Gemini / Anthropic 相关的联合署名，或含有 Unicode 破折号、弯引号、Emoji 时，CI 会 fail。
 
-## 核心约定速览
-
+### 核心约定速览
 | 项目 | 规范 |
 | --- | --- |
 | 缩进 | Tab（Python / Kotlin / Rust 4 空格，SQL / YAML / JSON 2 空格） |
@@ -247,8 +243,7 @@ PR 合并 main      ->  GitHub ruleset 强制：ci 与 independent-verification 
 
 完整细则见 [skills/charles-coding/SKILL.md](skills/charles-coding/SKILL.md)。
 
-## 提高遵从率
-
+### 提高遵从率
 Skill 靠 description 匹配触发，AI 有时会漏读。可以在 `~/.claude/settings.json` 配置 SessionStart hook，每次会话开始时注入一段固定提醒：
 
 ```json
@@ -272,8 +267,7 @@ Skill 靠 description 匹配触发，AI 有时会漏读。可以在 `~/.claude/s
 
 配置后新开会话生效。
 
-## 自定义
-
+### 自定义
 fork 后按需修改。规则按关注点拆在不同模块里，每条规则只写在一处：
 
 | 想改的内容 | 修改位置 |
@@ -292,8 +286,11 @@ fork 后按需修改。规则按关注点拆在不同模块里，每条规则只
 
 部分规则同时出现在规则模块、项目模板 `AGENTS.md` 和校验器里，改了其中一处要同步其余几处，`tests/check_consistency.sh` 会检查。机器可判定的规则还要同步修改 `tools/check.sh` 和 `templates/project-template/scripts/check.sh`（两份必须一致）。
 
-## 目录结构
+## 文档
+状态词与汇报模板改编自 dualface/ste-zh（MIT）及 ASD-STE100 写作原则。drawio 编写约定改编自 Agents365-ai/drawio-skill（MIT）。
 
+## 开发
+### 目录结构
 ```
 .
 ├── skills/
@@ -325,8 +322,7 @@ fork 后按需修改。规则按关注点拆在不同模块里，每条规则只
 └── AGENTS.md                         # 修改本仓时 AI 读取的指令
 ```
 
-## 参与贡献
-
+## 贡献
 欢迎提 Issue 和 PR。修改前先读 [AGENTS.md](AGENTS.md)，本仓自身也遵守这套规范。提交前跑通以下五项，CI 会在 push 和 PR 时执行同样的检查：
 
 ```bash
@@ -337,10 +333,5 @@ bash tests/run_team_tests.sh     # 编排引擎单元测试与假 Agent 端到�
 bash tools/check.sh --all        # 本仓自身的规范校验
 ```
 
-## 参考
-
-状态词与汇报模板改编自 dualface/ste-zh（MIT）及 ASD-STE100 写作原则。drawio 编写约定改编自 Agents365-ai/drawio-skill（MIT）。
-
 ## 许可证
-
 [MIT](LICENSE) © 2026 Charles

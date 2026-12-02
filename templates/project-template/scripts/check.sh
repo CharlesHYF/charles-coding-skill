@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 规范校验器
 # 创建日期：2026-08-03
-# 修改日期：2026-12-01
+# 修改日期：2026-12-02
 
 # 说明：故意不用 set -e。grep/perl 无匹配时返回非 0 属正常，需手动累计错误而非中断。
 set -uo pipefail
@@ -139,8 +139,14 @@ list_all_files() {
 list_changed_files() {
 	local base="${CHANGED_BASE}"
 
+	# 显式基线在本地不存在时(force push 后的旧提交、未拉取的远端提交)不能当作没有改动，退回与主干的分叉点
+	if [ -n "${base}" ] && ! git rev-parse --verify --quiet "${base}^{commit}" >/dev/null; then
+		echo "  [WARN] 增量基线 ${base} 在本地不存在，改用与主干的分叉点。" >&2
+		base=""
+	fi
+
 	if [ -z "${base}" ]; then
-		base=$(git merge-base HEAD main 2>/dev/null || git merge-base HEAD master 2>/dev/null || true)
+		base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD origin/master 2>/dev/null || git merge-base HEAD main 2>/dev/null || git merge-base HEAD master 2>/dev/null || true)
 	fi
 
 	if [ -z "${base}" ]; then

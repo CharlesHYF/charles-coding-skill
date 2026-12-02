@@ -1,10 +1,10 @@
 # CI 交付闸门
 # 创建日期：2026-08-10
-# 修改日期：2026-12-01
+# 修改日期：2026-12-02
 name: verify
 
-# 云端交付闸门：汇总 job ci 是 main 的 ruleset 要求的 required check
-# push main 必须在列：PR 合并后在 main 上再跑一次，发现问题走 revert 流程
+# 云端交付闸门：汇总 job ci 是默认分支 ruleset 要求的 required check
+# push 默认分支必须在列：PR 合并后在默认分支上再跑一次，发现问题走 revert 流程
 on:
   push:
     branches:
@@ -18,6 +18,10 @@ on:
 
 permissions:
   contents: read
+
+# 主干 push 的规范校验范围：新项目 all；老项目接入时安装器改为 changed，存量违规不阻塞合并后的主干检查
+env:
+  TRUNK_SCOPE: all
 
 jobs:
   lint:
@@ -34,6 +38,8 @@ jobs:
           # 主干与 PR 走全量，功能分支走增量：越接近交付，检查越全
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "args=--changed ${{ github.event.pull_request.base.sha }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${TRUNK_SCOPE}" = "changed" ]; then
+            echo "args=--changed ${{ github.event.before }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
             echo "args=--all" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
@@ -101,7 +107,7 @@ jobs:
           rustup default stable
 
       - name: Setup Python
-        if: ${{ hashFiles('pyproject.toml') != '' || hashFiles('apps/*/pyproject.toml', 'packages/*/pyproject.toml') != '' }}
+        if: ${{ hashFiles('pyproject.toml', 'requirements.txt', 'setup.py') != '' || hashFiles('apps/*/pyproject.toml', 'packages/*/pyproject.toml') != '' }}
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
