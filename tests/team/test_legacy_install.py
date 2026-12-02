@@ -52,11 +52,11 @@ class InstallerTest(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.work = legacy_repo(pathlib.Path(self.tmp.name))
+        self.sandbox = tempfile.TemporaryDirectory()
+        self.work = legacy_repo(pathlib.Path(self.sandbox.name))
 
     def tearDown(self) -> None:
-        self.tmp.cleanup()
+        self.sandbox.cleanup()
 
     def install(self, *extra: str) -> subprocess.CompletedProcess:
         """
@@ -126,7 +126,7 @@ class InstallerTest(unittest.TestCase):
         self.install()
         stub = self.work / "scripts" / "check.sh"
         stub.write_text('echo "ARGS=$*" >> check-args.txt\n', encoding="utf-8")
-        env = {"PATH": "/usr/bin:/bin", "HOME": self.tmp.name}
+        env = {"PATH": "/usr/bin:/bin", "HOME": self.sandbox.name}
         remote_sha = "a" * 40
         stdin = f"refs/heads/master {'b' * 40} refs/heads/master {remote_sha}\n"
         subprocess.run(["bash", "scripts/hooks/pre-push"], cwd=self.work, input=stdin, text=True, env=env, check=False, capture_output=True)
@@ -138,7 +138,7 @@ class InstallerTest(unittest.TestCase):
     def test_missing_base_falls_back_to_fork_point(self) -> None:
         self.install()
         sh(self.work, "git", "switch", "-q", "-c", "agents/feature/x-1")
-        (self.work / "bad.py").write_text("def doIt(tmp):\n    return tmp\n", encoding="utf-8")
+        (self.work / "bad.py").write_text("value = 1\n", encoding="utf-8")
         sh(self.work, "git", "add", "bad.py")
         sh(self.work, "git", "commit", "-qm", "bad")
         proc = sh(self.work, "bash", "scripts/check.sh", "--changed", "3" * 40)
