@@ -1507,7 +1507,7 @@ class Run:
             return False, "origin 不是 GitHub 仓库"
         proc = support.run_cmd(["gh", "api", f"repos/{repo}/rules/branches/{self.config['base_branch']}"], self.repo)
         if proc.returncode != 0:
-            return False, f"无法读取 main 的规则：{proc.stderr.strip()[-300:]}"
+            return False, f"无法读取 {self.config['base_branch']} 的规则：{proc.stderr.strip()[-300:]}"
         rules = json.loads(proc.stdout or "[]")
         types: set[str] = set()
         contexts: set[str] = set()
@@ -1525,7 +1525,7 @@ class Run:
             if context not in contexts:
                 missing.append(f"required check {context}")
         if missing:
-            return False, "main 的 ruleset 缺少：" + "、".join(missing)
+            return False, f"{self.config['base_branch']} 的 ruleset 缺少：" + "、".join(missing)
         return True, ""
 
     def wait_checks(self, sha: str, names: list[str]) -> dict[str, str]:
